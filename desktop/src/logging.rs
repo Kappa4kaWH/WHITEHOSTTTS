@@ -11,13 +11,13 @@ pub fn init(dir: &Path) -> Result<WorkerGuard, Box<dyn Error>> {
     std::fs::create_dir_all(dir)?;
     let file = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
-        .filename_prefix("stream-assistant")
+        .filename_prefix("whitehost-tts")
         .filename_suffix("log")
         .max_log_files(7)
         .build(dir)?;
     let (writer, guard) = tracing_appender::non_blocking(file);
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::new("warn,sa_core=info,stream_assistant=info"))
+        .with_env_filter(EnvFilter::new("warn,sa_core=info,sa_twitch=info,whitehost_tts=info"))
         .with_writer(writer)
         .with_ansi(false)
         .init();

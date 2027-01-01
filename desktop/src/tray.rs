@@ -12,7 +12,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = MenuBuilder::new(app).item(&open).separator().item(&quit).build()?;
 
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Stream Assistant")
+        .tooltip("WHITEHOST TTS")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

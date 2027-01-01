@@ -16,8 +16,6 @@ pub enum Error {
     Autostart(String),
     #[error("metrics: {0}")]
     Metrics(&'static str),
-    #[error("internal: {0}")]
-    Internal(&'static str),
 }
 
 impl Error {
@@ -30,7 +28,6 @@ impl Error {
             Self::SchemaTooNew { .. } => "schema_too_new",
             Self::Autostart(_) => "autostart",
             Self::Metrics(_) => "metrics",
-            Self::Internal(_) => "internal",
         }
     }
 
@@ -45,7 +42,6 @@ impl Error {
             }
             Self::Autostart(_) => "Windows не дозволила змінити автозапуск.",
             Self::Metrics(_) => "Не вдалося виміряти навантаження.",
-            Self::Internal(_) => "Внутрішня помилка програми. Подробиці є в журналі.",
         }
     }
 }

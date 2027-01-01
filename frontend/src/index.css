@@ -9,6 +9,7 @@
   --color-ink: #e9edf2;
   --color-muted: #98a3b1;
   --color-accent: #f2b33d;
+  --color-good: #58c98b;
   --color-danger: #ff8b7b;
 }
 
@@ -16,6 +17,7 @@
   html, body, #root { height: 100%; }
   body { @apply bg-ground text-ink font-sans text-sm antialiased select-none; }
   button { @apply cursor-pointer disabled:cursor-not-allowed; }
+  select { @apply text-ink; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
 }
 

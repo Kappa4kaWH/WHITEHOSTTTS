@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::state::AppState;
+use crate::{feed::Snapshot, state::AppState};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +54,12 @@ pub fn save_settings(
 #[tauri::command(async)]
 pub fn get_metrics(state: State<'_, AppState>) -> Result<Metrics> {
     state.meter().sample().map_err(logged)
+}
+
+/// Останні повідомлення й події: вікно могло бути закрите, коли вони надійшли.
+#[tauri::command(async)]
+pub fn get_feed(state: State<'_, AppState>) -> Snapshot {
+    state.feed.snapshot()
 }
 
 fn autostart_enabled(app: &AppHandle) -> Result<bool> {

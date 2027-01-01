@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
-import { ErrorNote, Panel } from "../components/ui";
-import { api, errorText, type AppInfo, type Metrics } from "../lib/api";
-import { duration, megabytes, percent } from "../lib/format";
+import { Button, ErrorNote, Panel, StatusText, useAction } from "../components/ui";
+import { api, errorText, twitch, type AppInfo, type Metrics } from "../lib/api";
+import { describeEvent, describeStatus, duration, megabytes, percent, time } from "../lib/format";
+import { useLive } from "../lib/live";
+import { useNavigate } from "../lib/navigation";
 
 const REFRESH_MS = 2000;
-
-const platforms = [
-  { name: "Twitch", color: "#a970ff", stage: 4 },
-  { name: "YouTube Live", color: "#ff4e45", stage: 5 },
-  { name: "Kick", color: "#53fc18", stage: 6 },
-];
 
 /** Вимірюємо лише тоді, коли Dashboard видно на екрані. */
 function useMetrics() {
@@ -52,24 +48,46 @@ function Reading({ label, value, note }: { label: string; value?: string; note: 
   );
 }
 
+function TwitchCard() {
+  const { view, feed, refresh, error } = useLive();
+  const { busy, error: failed, run } = useAction();
+  const navigate = useNavigate();
+  const status = view?.status;
+  const account = status && "account" in status ? status.account : undefined;
+  const last = feed.events.at(-1);
+  const event = last && describeEvent(last);
+  const signedOut = status?.state === "signed_out" || status?.state === "awaiting_user";
+  return (
+    <Panel title="Twitch">
+      <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 p-4 [&>dt]:text-muted">
+        <dt>З'єднання</dt><dd><StatusText {...describeStatus(status)} /></dd>
+        {account && <><dt>Канал</dt><dd>{account.name}</dd></>}
+        <dt>Озвучування</dt><dd>Ще не реалізовано</dd>
+        <dt>Остання подія</dt>
+        <dd>{last && event ? `${time(last.receivedAt)} ${event.who} ${event.what}` : "Ще не було"}</dd>
+      </dl>
+      {(failed ?? error) && <div className="px-4 pb-4"><ErrorNote>{failed ?? error}</ErrorNote></div>}
+      <div className="border-t border-line p-4">
+        {signedOut ? (
+          <Button look="primary" onClick={() => navigate("integrations")}>Увійти через Twitch</Button>
+        ) : view && (
+          <Button
+            disabled={busy}
+            onClick={() => void run(async () => { await twitch.setEnabled(!view.enabled); await refresh(); })}
+          >
+            {view.enabled ? "Вимкнути Twitch" : "Увімкнути Twitch"}
+          </Button>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 export function Dashboard() {
   const { metrics, info, error } = useMetrics();
   return (
     <div className="grid gap-6">
-      <section>
-        <h2 className="mb-3 font-semibold">Платформи</h2>
-        <ul className="grid gap-3 sm:grid-cols-3">
-          {platforms.map((p) => (
-            <li key={p.name} className="rounded-lg border border-line bg-panel p-4">
-              <p className="flex items-center gap-2 text-base font-semibold">
-                <span aria-hidden className="size-2.5 rounded-full" style={{ background: p.color }} />
-                {p.name}
-              </p>
-              <p className="mt-3 text-muted">Підключення з'явиться на Етапі {p.stage}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <TwitchCard />
 
       <Panel title="Навантаження на комп'ютер">
         {error ? (

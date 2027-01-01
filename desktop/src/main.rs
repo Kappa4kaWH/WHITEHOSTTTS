@@ -1,9 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod credentials;
+mod feed;
 mod logging;
 mod state;
 mod tray;
+mod twitch;
 mod window;
 
 use sa_core::{settings::Settings, storage::Storage};
@@ -23,18 +26,35 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec![MINIMIZED_FLAG]),
         ))
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::get_settings,
             commands::save_settings,
             commands::get_metrics,
+            commands::get_feed,
+            twitch::twitch_view,
+            twitch::twitch_set_client_id,
+            twitch::twitch_set_enabled,
+            twitch::twitch_sign_in,
+            twitch::twitch_open_activation,
+            twitch::twitch_cancel_sign_in,
+            twitch::twitch_sign_out,
+            twitch::twitch_send,
+            twitch::twitch_delete_message,
+            twitch::twitch_ban,
+            twitch::twitch_unban,
+            twitch::twitch_set_moderator,
+            twitch::twitch_user_info,
+            twitch::twitch_chat_settings,
+            twitch::twitch_set_chat_mode,
         ])
         .setup(|app| {
             let handle = app.handle();
             app.manage(logging::init(&app.path().app_log_dir()?)?);
             tracing::info!(version = %app.package_info().version, "starting");
 
-            let storage = Storage::open(&app.path().app_data_dir()?.join("stream-assistant.db"))?;
+            let storage = Storage::open(&app.path().app_data_dir()?.join("whitehost-tts.db"))?;
             let settings = Settings::load(&storage)?;
             let minimized =
                 settings.start_minimized || std::env::args().any(|arg| arg == MINIMIZED_FLAG);
@@ -42,6 +62,8 @@ fn main() {
 
             tray::create(handle)?;
             window::forward_events(handle);
+            twitch::forward_status(handle);
+            app.state::<AppState>().start_twitch();
             if !minimized {
                 window::open(handle);
             }
@@ -53,7 +75,7 @@ fn main() {
         Ok(app) => app,
         Err(error) => {
             tracing::error!(%error, "startup failed");
-            eprintln!("Stream Assistant: {error}");
+            eprintln!("WHITEHOST TTS: {error}");
             std::process::exit(1);
         }
     };

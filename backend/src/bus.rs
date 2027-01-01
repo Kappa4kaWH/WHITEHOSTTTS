@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::model::{ChatMessage, StreamEvent};
+use crate::model::{ChatMessage, ChatRemoval, StreamEvent};
 
 const CAPACITY: usize = 1024;
 
@@ -16,6 +16,7 @@ const CAPACITY: usize = 1024;
 pub enum AppEvent {
     Chat(Arc<ChatMessage>),
     Stream(Arc<StreamEvent>),
+    Removal(Arc<ChatRemoval>),
 }
 
 #[derive(Debug, Clone)]
@@ -74,12 +75,14 @@ mod tests {
             id: id.to_string(),
             author: Author {
                 id: "1".into(),
+                login: "olena".into(),
                 name: "Олена".into(),
                 is_owner: false,
                 is_moderator: false,
                 is_subscriber: false,
             },
             text: "Привіт".into(),
+            reply_to: None,
             received_at: 0,
         }))
     }

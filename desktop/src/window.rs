@@ -1,9 +1,8 @@
-use sa_core::Error;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::state::AppState;
 
-const LABEL: &str = "main";
+pub const LABEL: &str = "main";
 
 /// Показує вікно або створює його заново.
 ///
@@ -25,7 +24,7 @@ fn show_or_create(app: &AppHandle) -> tauri::Result<()> {
         return window.set_focus();
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
-        .title("Stream Assistant")
+        .title("WHITEHOST TTS")
         .inner_size(1180.0, 760.0)
         .min_inner_size(760.0, 520.0)
         .center()
@@ -34,17 +33,18 @@ fn show_or_create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Передає події шини у вікно, коли воно відкрите.
+/// Записує події в історію та передає у вікно, коли воно відкрите.
 pub fn forward_events(app: &AppHandle) {
     let app = app.clone();
     let mut events = app.state::<AppState>().bus.subscribe();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.next().await {
+            app.state::<AppState>().feed.record(&event);
             if app.get_webview_window(LABEL).is_none() {
                 continue;
             }
             if let Err(error) = app.emit_to(LABEL, "app-event", event) {
-                tracing::warn!(%error, "{}", Error::Internal("event was not delivered"));
+                tracing::warn!(%error, "event was not delivered");
             }
         }
     });

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Stream Assistant",
-  "mainBinaryName": "StreamAssistant",
-  "identifier": "app.streamassistant.desktop",
+  "productName": "WHITEHOST TTS",
+  "mainBinaryName": "WhitehostTTS",
+  "identifier": "app.whitehost.tts",
   "build": {
     "beforeDevCommand": { "script": "npm run dev", "cwd": "../frontend" },
     "devUrl": "http://localhost:1420",

@@ -1,18 +1,42 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "./App";
-import type { Settings } from "./lib/api";
-import { duration, megabytes, percent } from "./lib/format";
+import type { AppEvent, ChatMessage, Feed, Settings, StreamEvent, TwitchStatus } from "./lib/api";
+import { MAX_MESSAGES, applyEvent, mergeFeed } from "./lib/feed";
+import { describeEvent, duration, megabytes, percent } from "./lib/format";
 import { pages } from "./pages/registry";
 
 let stored: Settings;
 let failSave: boolean;
+let status: TwitchStatus;
+let history: Feed;
+let calls: [string, unknown][];
+
+const account = { id: "1", login: "kanal", name: "Kanal" };
+const connected: TwitchStatus = { state: "connected", account, missing: [] };
+
+const message = (id: string, name: string, text: string, isOwner = false): ChatMessage => ({
+  platform: "twitch", id, text, replyTo: null, receivedAt: 0,
+  author: { id: `u-${name}`, login: name.toLowerCase(), name, isOwner, isModerator: false, isSubscriber: false },
+});
+
+const streamEvent = (kind: StreamEvent["kind"], amount: number | null = null): StreamEvent => ({
+  platform: "twitch", id: `e-${amount}`, kind, userName: "Оля", amount, currency: null, message: null, receivedAt: 0,
+});
+
+const called = (cmd: string) => calls.filter(([c]) => c === cmd).map(([, args]) => args);
 
 beforeEach(() => {
   stored = { autostart: false, closeToTray: true, startMinimized: false };
   failSave = false;
+  status = connected;
+  history = { messages: [message("m1", "Ігор", "Привіт"), message("m2", "Kanal", "Вітаю", true)], events: [] };
+  calls = [];
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   mockIPC((cmd, args) => {
+    calls.push([cmd, args]);
     switch (cmd) {
       case "app_info": return { version: "1.2.3", uptimeSeconds: 120 };
       case "get_metrics":
@@ -21,21 +45,39 @@ beforeEach(() => {
       case "save_settings":
         if (failSave) throw { code: "autostart", message: "Windows не дозволила змінити автозапуск." };
         return (stored = (args as { view: Settings }).view);
+      case "get_feed": return history;
+      case "twitch_view": return { status, enabled: true, clientId: "", builtIn: true };
+      case "twitch_chat_settings":
+      case "twitch_set_chat_mode":
+        return {
+          emoteMode: false, followerMode: false, followerModeDuration: null, slowMode: cmd === "twitch_set_chat_mode",
+          slowModeWaitTime: null, subscriberMode: false, uniqueChatMode: false,
+        };
+      case "twitch_user_info":
+        return {
+          id: "u9", login: "ihor", name: "Ihor", createdAt: "2020-01-02T00:00:00Z", followsSince: null,
+          isModerator: false, isBanned: false, bannedUntil: null,
+        };
+      case "twitch_ban": case "twitch_send": case "twitch_delete_message": case "twitch_sign_in":
+      case "twitch_open_activation": case "twitch_cancel_sign_in":
+        return null;
       default: throw new Error(`unexpected ${cmd}`);
     }
-  });
+  }, { shouldMockEvents: true });
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // Відписка від подій асинхронна, тож даємо їй завершитися до скидання IPC.
+  await new Promise((resolve) => setTimeout(resolve));
   clearMocks();
 });
 
 const open = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-test("показує всі 9 вкладок, і кожна відкривається", () => {
+test("показує всі 8 вкладок, і кожна відкривається", () => {
   render(<App />);
-  expect(pages).toHaveLength(9);
+  expect(pages).toHaveLength(8);
   for (const page of pages) {
     open(page.title);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(page.title);
@@ -72,4 +114,83 @@ test("числа й тривалість форматуються українс
   expect(percent(1.25)).toMatch(/^1,3\s%$/);
   expect(megabytes(1024 ** 2)).toBe("1 МБ");
   expect([duration(5), duration(300), duration(3900)]).toEqual(["менше хвилини", "5 хв", "1 год 5 хв"]);
+});
+
+test("чат показує історію та нові повідомлення, видалені зникають", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  expect(await screen.findByText(/Привіт/)).toBeTruthy();
+  await act(() => emit("app-event", { type: "chat", data: message("m3", "Оля", "Новина") } satisfies AppEvent));
+  expect(screen.getByText(/Новина/)).toBeTruthy();
+  await act(() => emit("app-event", {
+    type: "removal", data: { platform: "twitch", removed: { scope: "user", id: "u-Ігор" } },
+  } satisfies AppEvent));
+  expect(screen.queryByText(/Привіт/)).toBeNull();
+});
+
+test("блокування потребує підтвердження, власника заблокувати не можна", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  await screen.findByText(/Привіт/);
+  const buttons = screen.getAllByRole("button", { name: "Заблокувати" });
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]!);
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.textContent).toContain("Ігор");
+  expect(called("twitch_ban")).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Заблокувати" }));
+  await expect.poll(() => called("twitch_ban")).toEqual([{ userId: "u-Ігор", seconds: undefined }]);
+  await expect.poll(() => screen.queryByRole("dialog")).toBeNull();
+});
+
+test("відповідь надсилається разом із id повідомлення", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  await screen.findByText(/Привіт/);
+  fireEvent.click(screen.getAllByRole("button", { name: "Відповісти" })[0]!);
+  fireEvent.change(screen.getByLabelText("Повідомлення в чат"), { target: { value: "Вітаю!" } });
+  open("Надіслати");
+  await expect.poll(() => called("twitch_send")).toEqual([{ text: "Вітаю!", replyTo: "m1" }]);
+});
+
+test("без входу дії модерації сховані, а вхід показує код", async () => {
+  status = { state: "signed_out", error: null };
+  render(<App />);
+  open("Multi-Platform Chat");
+  await screen.findByText(/Привіт/);
+  expect(screen.queryByRole("button", { name: "Заблокувати" })).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Повідомлення в чат").disabled).toBe(true);
+  open("До підключення");
+  fireEvent.click(await screen.findByRole("button", { name: "Увійти через Twitch" }));
+  await expect.poll(() => called("twitch_sign_in")).toHaveLength(1);
+  status = { state: "awaiting_user", code: "ABCDEFGH", url: "https://www.twitch.tv/activate" };
+  await act(() => emit("twitch-status", status));
+  expect(await screen.findByText("ABCDEFGH")).toBeTruthy();
+});
+
+test("Channel Control вмикає режим і знаходить користувача", async () => {
+  render(<App />);
+  open("Channel Control");
+  fireEvent.click(await screen.findByRole("switch", { name: /Повільний режим/ }));
+  await expect.poll(() => called("twitch_set_chat_mode")).toEqual([{ mode: "slow_mode", enabled: true, value: 30 }]);
+  fireEvent.change(screen.getByLabelText("Логін користувача"), { target: { value: "ihor" } });
+  open("Знайти");
+  expect(await screen.findByText("Не стежить за каналом")).toBeTruthy();
+});
+
+test("стрічка не дублює повідомлення та має межу", () => {
+  const first = message("0", "Оля", "раз");
+  const chat = (data: ChatMessage): AppEvent => ({ type: "chat", data });
+  expect(mergeFeed({ messages: [first], events: [] }, [chat(first)]).messages).toHaveLength(1);
+  let feed: Feed = { messages: [], events: [] };
+  for (let i = 0; i <= MAX_MESSAGES; i++) feed = applyEvent(feed, chat({ ...first, id: String(i) }));
+  expect(feed.messages).toHaveLength(MAX_MESSAGES);
+  expect(feed.messages[0]?.id).toBe("1");
+});
+
+test("події мають правильні відмінки", () => {
+  expect(describeEvent(streamEvent("gift_subscription", 1)).what).toBe("дарує 1 підписку");
+  expect(describeEvent(streamEvent("gift_subscription", 3)).what).toBe("дарує 3 підписки");
+  expect(describeEvent(streamEvent("bits", 100)).what).toBe("надсилає 100 бітів");
+  expect(describeEvent(streamEvent("raid", 21)).what).toContain("21 глядач");
 });

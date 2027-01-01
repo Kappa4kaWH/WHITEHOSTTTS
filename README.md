@@ -1,4 +1,4 @@
-# Stream Assistant
+# WHITEHOST TTS
 
 Програма для стрімерів на Windows 10/11: чат, українське озвучування, події та модерація.
 
@@ -18,7 +18,8 @@ npm run build    # інсталятор: target/release/bundle/nsis
 
 - `backend` — ядро: шина подій, налаштування, SQLite, вимірювання ресурсів
 - `desktop` — Tauri: вікно, трей, автозапуск, команди
+- `platform-integrations/twitch` — вхід, чат, події та модерація Twitch
 - `frontend` — інтерфейс на React
 - `database` — міграції
 
-Журнали лежать у `%LOCALAPPDATA%\app.streamassistant.desktop\logs`.
+Журнали лежать у `%LOCALAPPDATA%\app.whitehost.tts\logs`.

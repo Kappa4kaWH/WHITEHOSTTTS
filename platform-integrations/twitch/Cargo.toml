@@ -1,0 +1,25 @@
+[package]
+name = "sa-twitch"
+description = "Twitch: вхід, чат, події, модерація через офіційні API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form", "query"] }
+sa-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "test-util"] }
+wiremock = "0.6"
+
+[lints]
+workspace = true

@@ -1,16 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["backend", "desktop"]
+members = ["backend", "desktop", "platform-integrations/twitch"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "LicenseRef-Proprietary"
 publish = false
 
 [workspace.dependencies]
 sa-core = { path = "backend" }
-serde = { version = "1", features = ["derive"] }
+sa-twitch = { path = "platform-integrations/twitch" }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["sync"] }

@@ -7,7 +7,7 @@ export function Planned({ page }: { page: Page & { planned: NonNullable<Page["pl
       <Icon className="size-6 text-muted" aria-hidden />
       <p className="mt-4 text-base font-semibold">Ще не реалізовано</p>
       <p className="mt-1 text-muted">{page.planned.about}</p>
-      <p className="mt-4 text-accent">{page.planned.stage} плану розробки</p>
+      <p className="mt-4 text-accent">{page.planned.stage}</p>
     </div>
   );
 }
