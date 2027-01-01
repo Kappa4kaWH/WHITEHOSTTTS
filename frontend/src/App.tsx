@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { Dashboard } from "./pages/Dashboard";
+import { Planned } from "./pages/Planned";
+import { SettingsPage } from "./pages/SettingsPage";
+import { pages, type Page, type PageId } from "./pages/registry";
+
+function Content({ page }: { page: Page }) {
+  if (page.planned) return <Planned page={{ ...page, planned: page.planned }} />;
+  return page.id === "settings" ? <SettingsPage /> : <Dashboard />;
+}
+
+export default function App() {
+  const [current, setCurrent] = useState<PageId>("dashboard");
+  const page = pages.find((p) => p.id === current) ?? pages[0]!;
+
+  return (
+    <div className="flex h-full">
+      <nav aria-label="Розділи" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-panel p-3 max-[900px]:w-16">
+        <p className="mb-4 flex items-center gap-2.5 px-2.5 py-2 font-semibold">
+          <span aria-hidden className="flex h-5 items-center gap-[3px]">
+            <i className="h-2 w-1 rounded-full bg-accent" />
+            <i className="h-5 w-1 rounded-full bg-accent" />
+            <i className="h-3 w-1 rounded-full bg-accent" />
+          </span>
+          <span className="max-[900px]:sr-only">Stream Assistant</span>
+        </p>
+        {pages.map(({ id, title, icon: Icon }) => (
+          <button
+            key={id} type="button" title={title}
+            aria-current={id === current ? "page" : undefined}
+            onClick={() => setCurrent(id)}
+            className="flex items-center gap-3 rounded-md px-2.5 py-2 text-left text-muted hover:bg-raised hover:text-ink aria-[current=page]:bg-raised aria-[current=page]:text-ink"
+          >
+            <Icon aria-hidden className={`size-[18px] shrink-0 ${id === current ? "text-accent" : ""}`} />
+            <span className="max-[900px]:sr-only">{title}</span>
+          </button>
+        ))}
+      </nav>
+      <main className="flex-1 overflow-y-auto p-8 max-[900px]:p-5">
+        <h1 className="mb-6 text-xl font-semibold">{page.title}</h1>
+        <Content page={page} />
+      </main>
+    </div>
+  );
+}

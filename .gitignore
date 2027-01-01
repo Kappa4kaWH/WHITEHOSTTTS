@@ -1,0 +1,10 @@
+/target/
+node_modules/
+frontend/dist/
+desktop/gen/
+*.log
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12

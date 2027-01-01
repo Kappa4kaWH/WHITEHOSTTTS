@@ -1,0 +1,12 @@
+{
+  "name": "stream-assistant-workspace",
+  "private": true,
+  "workspaces": ["frontend"],
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "check": "npm run check -w frontend",
+    "test": "npm test -w frontend"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2.13.1" }
+}
