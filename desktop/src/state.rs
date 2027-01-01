@@ -4,12 +4,21 @@ use std::{path::PathBuf, time::Instant};
 use sa_access::Access;
 use sa_core::{Result, bus::EventBus, metrics::Meter, settings::Settings, storage::Storage};
 use sa_tts::Tts;
-use sa_twitch::{Endpoints, Twitch};
-use serde::{Deserialize, Serialize};
+use sa_twitch::Twitch;
+use sa_youtube::Youtube;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-use crate::{credentials, feed::Feed};
+use crate::{
+    credentials,
+    feed::Feed,
+    overlay,
+    viewers::{SpokenName, Viewers},
+};
 
 const TWITCH_KEY: &str = "twitch";
+const YOUTUBE_KEY: &str = "youtube";
+const NAMES_KEY: &str = "spoken_names";
+const OVERLAY_KEY: &str = "overlay";
 const TTS_KEY: &str = "tts";
 
 /// Client ID застосунку Twitch. Це відкритий ідентифікатор, не секрет.
@@ -31,16 +40,37 @@ impl Default for TwitchConfig {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct YoutubeConfig {
+    pub enabled: bool,
+}
+
+impl Default for YoutubeConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// Пошкоджені або відсутні налаштування замінюємо типовими.
+fn load<T: DeserializeOwned + Default>(storage: &Storage, key: &str) -> Result<T> {
+    Ok(storage.get(key)?.and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default())
+}
+
 pub struct AppState {
     pub access: Access,
     pub bus: EventBus,
     pub feed: Feed,
+    pub viewers: Viewers,
     pub started: Instant,
     pub twitch: Twitch,
+    pub youtube: Youtube,
     pub tts: Tts,
     storage: Storage,
     settings: RwLock<Settings>,
     twitch_config: RwLock<TwitchConfig>,
+    youtube_config: RwLock<YoutubeConfig>,
+    overlay: RwLock<overlay::Settings>,
     meter: Mutex<Meter>,
 }
 
@@ -51,19 +81,22 @@ impl AppState {
         tts_assets: PathBuf,
     ) -> std::result::Result<Self, Box<dyn std::error::Error>> {
         let bus = EventBus::default();
-        let config: TwitchConfig = storage
-            .get(TWITCH_KEY)?
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default();
-        let tts: sa_tts::Settings = storage
-            .get(TTS_KEY)?
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default();
+        let config: TwitchConfig = load(&storage, TWITCH_KEY)?;
+        let youtube_config: YoutubeConfig = load(&storage, YOUTUBE_KEY)?;
+        let overlay: overlay::Settings = load(&storage, OVERLAY_KEY)?;
+        let names: Vec<SpokenName> = load(&storage, NAMES_KEY)?;
+        let tts: sa_tts::Settings = load(&storage, TTS_KEY)?;
         let client_id = BUILT_IN_CLIENT_ID.map_or(config.client_id.clone(), str::to_owned);
         let twitch = Twitch::new(
-            Endpoints::default(),
+            sa_twitch::Endpoints::default(),
             client_id,
             credentials::twitch_store(),
+            bus.clone(),
+            tauri::async_runtime::handle().inner().clone(),
+        )?;
+        let youtube = Youtube::new(
+            sa_youtube::Endpoints::default(),
+            credentials::youtube_store(),
             bus.clone(),
             tauri::async_runtime::handle().inner().clone(),
         )?;
@@ -71,12 +104,16 @@ impl AppState {
             access: Access::new(INVITE_SERVER, credentials::access_store())?,
             bus,
             twitch,
+            youtube,
             tts: Tts::start(tts_assets, tts)?,
             feed: Feed::default(),
+            viewers: Viewers::new(names),
             started: Instant::now(),
             storage,
             settings: RwLock::new(settings),
             twitch_config: RwLock::new(config),
+            youtube_config: RwLock::new(youtube_config),
+            overlay: RwLock::new(overlay.sanitized()),
             meter: Mutex::new(Meter::new()?),
         })
     }
@@ -86,6 +123,14 @@ impl AppState {
             self.twitch.connect();
         } else {
             self.twitch.disconnect();
+        }
+    }
+
+    pub fn start_youtube(&self) {
+        if self.access.is_open() && self.youtube_config().enabled {
+            self.youtube.connect();
+        } else {
+            self.youtube.disconnect();
         }
     }
 
@@ -110,6 +155,32 @@ impl AppState {
         self.storage.set(TWITCH_KEY, &serde_json::to_string(&new)?)?;
         *current = new;
         Ok(())
+    }
+
+    pub fn youtube_config(&self) -> YoutubeConfig {
+        self.youtube_config.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn save_youtube_config(&self, new: YoutubeConfig) -> Result<()> {
+        let mut current = self.youtube_config.write().unwrap_or_else(PoisonError::into_inner);
+        self.storage.set(YOUTUBE_KEY, &serde_json::to_string(&new)?)?;
+        *current = new;
+        Ok(())
+    }
+
+    pub fn overlay(&self) -> overlay::Settings {
+        self.overlay.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn save_overlay(&self, new: overlay::Settings) -> Result<()> {
+        let mut current = self.overlay.write().unwrap_or_else(PoisonError::into_inner);
+        self.storage.set(OVERLAY_KEY, &serde_json::to_string(&new)?)?;
+        *current = new;
+        Ok(())
+    }
+
+    pub fn save_spoken_names(&self, names: &[SpokenName]) -> Result<()> {
+        self.storage.set(NAMES_KEY, &serde_json::to_string(names)?)
     }
 
     pub fn save_tts(&self, settings: sa_tts::Settings) -> Result<()> {

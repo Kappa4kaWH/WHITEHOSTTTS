@@ -5,11 +5,14 @@ mod commands;
 mod credentials;
 mod feed;
 mod logging;
+mod overlay;
 mod state;
 mod tray;
 mod tts;
 mod twitch;
+mod viewers;
 mod window;
+mod youtube;
 
 use sa_core::{settings::Settings, storage::Storage};
 use tauri::{Manager, RunEvent};
@@ -38,6 +41,8 @@ fn main() {
             commands::save_settings,
             commands::get_metrics,
             commands::get_feed,
+            overlay::overlay_view,
+            overlay::overlay_save,
             tts::tts_view,
             tts::tts_save,
             tts::tts_devices,
@@ -45,6 +50,8 @@ fn main() {
             tts::tts_skip,
             tts::tts_clear,
             tts::tts_set_paused,
+            viewers::viewers_list,
+            viewers::viewers_set_name,
             twitch::twitch_view,
             twitch::twitch_set_client_id,
             twitch::twitch_set_enabled,
@@ -75,6 +82,18 @@ fn main() {
             twitch::twitch_blocked_terms,
             twitch::twitch_add_blocked_term,
             twitch::twitch_remove_blocked_term,
+            youtube::youtube_view,
+            youtube::youtube_set_enabled,
+            youtube::youtube_sign_in,
+            youtube::youtube_open_sign_in,
+            youtube::youtube_cancel_sign_in,
+            youtube::youtube_sign_out,
+            youtube::youtube_find_stream,
+            youtube::youtube_send,
+            youtube::youtube_delete_message,
+            youtube::youtube_ban,
+            youtube::youtube_unban,
+            youtube::youtube_set_moderator,
         ])
         .setup(|app| {
             let handle = app.handle();
@@ -90,6 +109,7 @@ fn main() {
             tray::create(handle)?;
             window::forward_events(handle);
             twitch::forward_status(handle);
+            youtube::forward_status(handle);
             tts::forward(handle);
             access::start(handle);
             if !minimized {
@@ -108,11 +128,10 @@ fn main() {
         }
     };
 
-    app.run(|app, event| {
+    app.run(|_, event| {
         // `code: None` означає, що закрито останнє вікно. Явний вихід має код.
-        if let RunEvent::ExitRequested { code: None, api, .. } = event
-            && app.state::<AppState>().settings().close_to_tray
-        {
+        // Коли хрестик має завершувати програму, це робить саме головне вікно.
+        if let RunEvent::ExitRequested { code: None, api, .. } = event {
             api.prevent_exit();
         }
     });

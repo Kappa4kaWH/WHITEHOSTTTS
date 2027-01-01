@@ -1,19 +1,22 @@
 import {
-  Ban, Clock, CornerUpLeft, Megaphone, Pin, Trash2, UserCog, X, type LucideIcon,
+  Ban, Clock, CornerUpLeft, Megaphone, PictureInPicture2, Pin, Trash2, UserCog, X, type LucideIcon,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HeldMessages } from "../components/HeldMessages";
 import { Modes } from "../components/Modes";
-import { NeedTwitch } from "../components/NeedTwitch";
+import { NeedPlatform } from "../components/NeedPlatform";
+import { OverlayControls } from "../components/OverlayControls";
+import { PlatformIcon, platformNames } from "../components/PlatformIcon";
 import { SpeechBar } from "../components/SpeechBar";
 import { Button, ConfirmDialog, Dialog, ErrorNote, inputClass, useAction, type Confirmation } from "../components/ui";
 import { UserCard } from "../components/UserCard";
-import { twitch, type AnnouncementColor, type ChatMessage, type Pinned } from "../lib/api";
+import { YoutubeUser } from "../components/YoutubeUser";
+import { twitch, youtube, type AnnouncementColor, type ChatMessage, type Pinned, type Platform } from "../lib/api";
 import { time } from "../lib/format";
 import { useLive } from "../lib/live";
 
 const TIMEOUT_SECONDS = 600;
-const MAX_LENGTH = 500;
+const MAX_LENGTH = { twitch: 500, youtube: 200, both: 200 };
 const PIN_REFRESH = 30_000;
 
 const pinTimes = [
@@ -25,6 +28,11 @@ const colors: { id: AnnouncementColor; name: string }[] = [
   { id: "primary", name: "Колір каналу" }, { id: "blue", name: "Синій" }, { id: "green", name: "Зелений" },
   { id: "orange", name: "Помаранчевий" }, { id: "purple", name: "Фіолетовий" },
 ];
+
+type Target = "twitch" | "youtube" | "both";
+
+const ban = (m: ChatMessage, seconds?: number) =>
+  m.platform === "youtube" ? youtube.ban(m.author.id, seconds) : twitch.ban(m.author.id, seconds);
 
 type Filter = "all" | "team" | "subscribers";
 const filters: { id: Filter; label: string; match: (a: ChatMessage["author"]) => boolean }[] = [
@@ -50,7 +58,7 @@ interface RowProps {
   onReply: (m: ChatMessage) => void;
   onDelete: (m: ChatMessage) => void;
   onPin: (m: ChatMessage) => void;
-  onUser: (login: string) => void;
+  onUser: (m: ChatMessage) => void;
   onConfirm: (c: Confirmation) => void;
 }
 
@@ -61,10 +69,11 @@ const Row = memo(function Row({ message: m, canAct, onReply, onDelete, onPin, on
     <li className={`flex gap-3 border-l-2 px-4 py-1.5 [contain-intrinsic-size:auto_32px] [content-visibility:auto] hover:bg-raised ${role ? "border-accent" : "border-transparent"}`}>
       <time className="w-10 shrink-0 text-muted tabular-nums">{time(m.receivedAt)}</time>
       <p className="min-w-0 flex-1 wrap-anywhere select-text">
+        <PlatformIcon platform={m.platform} />{" "}
         {m.replyTo && <span className="block text-muted">Відповідь для {m.replyTo}</span>}
         {canAct ? (
           <button
-            type="button" title="Дані та модерація" onClick={() => onUser(author.login)}
+            type="button" title="Дані та модерація" onClick={() => onUser(m)}
             className={`font-bold hover:underline ${role ? "text-accent" : ""}`}
           >
             {author.name}
@@ -77,26 +86,27 @@ const Row = memo(function Row({ message: m, canAct, onReply, onDelete, onPin, on
       {canAct && (
         <span className="-my-1 flex shrink-0 self-start">
           <IconButton label="Відповісти" icon={CornerUpLeft} onClick={() => onReply(m)} />
-          <IconButton label="Закріпити" icon={Pin} onClick={() => onPin(m)} />
+          {/* API YouTube не вміє закріплювати повідомлення. */}
+          {m.platform === "twitch" && <IconButton label="Закріпити" icon={Pin} onClick={() => onPin(m)} />}
           {!author.isOwner && (
             <>
               {/* Twitch не дозволяє видаляти повідомлення модераторів. */}
-              {!author.isModerator && <IconButton label="Видалити повідомлення" icon={Trash2} onClick={() => onDelete(m)} />}
+              {(m.platform === "youtube" || !author.isModerator) && <IconButton label="Видалити повідомлення" icon={Trash2} onClick={() => onDelete(m)} />}
               <IconButton
                 label="Тайм-аут на 10 хвилин" icon={Clock}
                 onClick={() => onConfirm({
                   title: `Тайм-аут для ${author.name}?`, text: "10 хвилин без права писати в чат.",
-                  action: "Дати тайм-аут", run: () => twitch.ban(author.id, TIMEOUT_SECONDS),
+                  action: "Дати тайм-аут", run: () => ban(m, TIMEOUT_SECONDS),
                 })}
               />
               <IconButton
                 label="Заблокувати" icon={Ban}
                 onClick={() => onConfirm({
                   title: `Заблокувати ${author.name}?`, text: "Користувач не зможе писати в чат, доки ви його не розблокуєте.",
-                  action: "Заблокувати", run: () => twitch.ban(author.id),
+                  action: "Заблокувати", run: () => ban(m),
                 })}
               />
-              <IconButton label="Усі дії з користувачем" icon={UserCog} onClick={() => onUser(author.login)} />
+              <IconButton label="Усі дії з користувачем" icon={UserCog} onClick={() => onUser(m)} />
             </>
           )}
         </span>
@@ -106,9 +116,13 @@ const Row = memo(function Row({ message: m, canAct, onReply, onDelete, onPin, on
 });
 
 export function Chat() {
-  const { feed, view } = useLive();
+  const { feed, view, youtube: channel } = useLive();
   const account = view?.status.state === "connected" ? view.status.account : undefined;
   const connected = account !== undefined;
+  const onYoutube = channel?.status.state === "connected";
+  const can: Record<Platform, boolean> = { twitch: connected, youtube: onYoutube, kick: false };
+  const [chosen, setChosen] = useState<Target>("both");
+  const target: Target = connected && onYoutube ? chosen : onYoutube ? "youtube" : "twitch";
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [text, setText] = useState("");
@@ -116,7 +130,8 @@ export function Chat() {
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [pinning, setPinning] = useState<ChatMessage>();
-  const [user, setUser] = useState<string>();
+  const [user, setUser] = useState<ChatMessage>();
+  const [overlay, setOverlay] = useState(false);
   const [modes, setModes] = useState(false);
   const [color, setColor] = useState<AnnouncementColor>();
   const { busy, error, run } = useAction();
@@ -146,8 +161,15 @@ export function Chat() {
   }, [messages, following]);
 
   const actions = useMemo(() => ({
-    onReply: (m: ChatMessage) => { setReply(m); setColor(undefined); input.current?.focus(); },
-    onDelete: (m: ChatMessage) => void run(() => twitch.deleteMessage(m.id)),
+    onReply: (m: ChatMessage) => {
+      setColor(undefined);
+      setChosen(m.platform === "youtube" ? "youtube" : "twitch");
+      // YouTube не має відповідей, там звертаються через @.
+      setReply(m.platform === "youtube" ? undefined : m);
+      if (m.platform === "youtube") setText((t) => `@${m.author.name} ${t}`);
+      input.current?.focus();
+    },
+    onDelete: (m: ChatMessage) => void run(() => (m.platform === "youtube" ? youtube : twitch).deleteMessage(m.id)),
     onPin: setPinning,
     onUser: setUser,
     onConfirm: setConfirmation,
@@ -155,7 +177,17 @@ export function Chat() {
   }), []);
 
   async function send() {
-    if (await run(() => color ? twitch.announce(text, color) : twitch.send(text, reply?.id))) {
+    const sent = await run(async () => {
+      if (color) return twitch.announce(text, color);
+      if (target !== "youtube") await twitch.send(text, reply?.id);
+      if (target !== "twitch") {
+        // Якщо друга платформа відмовила, повтор не має дублювати повідомлення на першій.
+        if (target === "both") setChosen("youtube");
+        await youtube.send(text);
+        setChosen(chosen);
+      }
+    });
+    if (sent) {
       setText("");
       setReply(undefined);
       setColor(undefined);
@@ -164,7 +196,7 @@ export function Chat() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      {view && !connected && <NeedTwitch />}
+      <NeedPlatform />
       <SpeechBar />
       <div className="flex flex-wrap gap-2">
         <input
@@ -177,20 +209,23 @@ export function Chat() {
         >
           {filters.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
-        {connected && (
-          <div className="ml-auto flex gap-2">
-            <Button onClick={() => setModes(true)}>Режими чату</Button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Button className="flex items-center gap-2" onClick={() => setOverlay(true)}>
+            <PictureInPicture2 className="size-4" aria-hidden />Чат поверх вікон
+          </Button>
+          {connected && <Button onClick={() => setModes(true)}>Режими чату</Button>}
+          {connected && (
             <Button
               look="danger"
               onClick={() => setConfirmation({
-                title: "Очистити весь чат?", text: "Повідомлення зникнуть для всіх глядачів. Повернути їх не можна.",
+                title: "Очистити весь чат Twitch?", text: "Повідомлення зникнуть для всіх глядачів. Повернути їх не можна.",
                 action: "Очистити", run: twitch.clearChat,
               })}
             >
               Очистити чат
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {pinned && (
         <div className="flex items-center gap-3 rounded-lg border border-accent/50 bg-panel px-4 py-2">
@@ -208,7 +243,7 @@ export function Chat() {
           ref={list} aria-label="Повідомлення" className="h-full overflow-y-auto py-2"
           onScroll={({ currentTarget: l }) => setFollowing(l.scrollHeight - l.scrollTop - l.clientHeight < 40)}
         >
-          {messages.map((m) => <Row key={m.id} message={m} canAct={connected} {...actions} />)}
+          {messages.map((m) => <Row key={m.id} message={m} canAct={can[m.platform]} {...actions} />)}
         </ul>
         {messages.length === 0 && (
           <p className="pointer-events-none absolute inset-0 grid place-content-center text-muted">
@@ -239,18 +274,28 @@ export function Chat() {
         )}
         <div className="flex gap-2">
           <Button
-            aria-pressed={color !== undefined} disabled={!connected} title="Виділити повідомлення як оголошення"
+            aria-pressed={color !== undefined} disabled={!connected} title="Виділити повідомлення як оголошення у Twitch"
             className="flex items-center gap-2 aria-pressed:border-accent aria-pressed:text-accent"
-            onClick={() => { setColor(color ? undefined : "primary"); setReply(undefined); }}
+            onClick={() => { setColor(color ? undefined : "primary"); setReply(undefined); setChosen("twitch"); }}
           >
             <Megaphone className="size-4" aria-hidden />Оголошення
           </Button>
+          {connected && onYoutube && !color && (
+            <select
+              aria-label="Куди писати" value={chosen} className={inputClass}
+              onChange={(e) => { setChosen(e.target.value as Target); setReply(undefined); }}
+            >
+              <option value="both">Twitch і YouTube</option>
+              <option value="twitch">{platformNames.twitch}</option>
+              <option value="youtube">{platformNames.youtube}</option>
+            </select>
+          )}
           <input
             ref={input} aria-label="Повідомлення в чат" placeholder={color ? "Текст оголошення" : "Написати в чат"} value={text}
-            maxLength={MAX_LENGTH} disabled={!connected}
+            maxLength={MAX_LENGTH[target]} disabled={!can[target === "both" ? "twitch" : target]}
             onChange={(e) => setText(e.target.value)} className={`${inputClass} flex-1`}
           />
-          <Button type="submit" look="primary" disabled={!connected || busy || !text.trim()}>Надіслати</Button>
+          <Button type="submit" look="primary" disabled={!(connected || onYoutube) || busy || !text.trim()}>Надіслати</Button>
         </div>
       </form>
       {pinning && (
@@ -274,9 +319,16 @@ export function Chat() {
           </div>
         </Dialog>
       )}
-      {user && account && (
+      {overlay && (
+        <Dialog wide title="Чат поверх вікон" onClose={() => setOverlay(false)}>
+          <div className="-mx-4 mt-2"><OverlayControls /></div>
+          <div className="mt-3 flex justify-end"><Button onClick={() => setOverlay(false)}>Закрити</Button></div>
+        </Dialog>
+      )}
+      {user && (
         <Dialog wide title="Модерація користувача" onClose={() => setUser(undefined)}>
-          <div className="mt-4"><UserCard login={user} ownId={account.id} /></div>
+          <div className="mt-4">{user.platform === "youtube" ? <YoutubeUser author={user.author} />
+              : account && <UserCard login={user.author.login} ownId={account.id} />}</div>
           <div className="mt-5 flex justify-end"><Button onClick={() => setUser(undefined)}>Закрити</Button></div>
         </Dialog>
       )}

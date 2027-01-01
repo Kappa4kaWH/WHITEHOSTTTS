@@ -11,10 +11,11 @@ import { Events } from "./pages/Events";
 import { Integrations } from "./pages/Integrations";
 import { Speech } from "./pages/Speech";
 import { SettingsPage } from "./pages/SettingsPage";
+import { Viewers } from "./pages/Viewers";
 import { pages, type PageId } from "./pages/registry";
 
 const content: Record<PageId, ComponentType> = {
-  dashboard: Dashboard, chat: Chat, tts: Speech, audio: Audio, events: Events, control: Control,
+  dashboard: Dashboard, chat: Chat, viewers: Viewers, tts: Speech, audio: Audio, events: Events, control: Control,
   integrations: Integrations, settings: SettingsPage,
 };
 

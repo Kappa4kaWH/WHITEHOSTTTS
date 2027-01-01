@@ -11,6 +11,9 @@ interface Env {
   INVITES: DurableObjectNamespace<Invites>;
   /** Секрет, який власник задає в Cloudflare. */
   ADMIN_PASSWORD?: string;
+  /** Ключі застосунку Google для YouTube. Програма отримує їх лише з дійсним доступом. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 class Refused extends Error {
@@ -68,6 +71,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     case "POST /v1/check":
       return json({ active: await invites.check(text((await read(request)).token, 100)) });
+    case "POST /v1/google": {
+      if (!(await invites.check(text((await read(request)).token, 100)))) throw new Refused(403, "revoked");
+      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) throw new Refused(503, "not_configured");
+      return json({ id: env.GOOGLE_CLIENT_ID.trim(), secret: env.GOOGLE_CLIENT_SECRET.trim() });
+    }
   }
   if (!pathname.startsWith("/admin/")) throw new Refused(404, "not_found");
   await requireOwner(request, env, invites);

@@ -1,14 +1,20 @@
-//! Вхід у Twitch і доступ за кодом зберігає Диспетчер облікових даних Windows,
+//! Вхід у Twitch і YouTube та доступ за кодом зберігає Диспетчер облікових даних Windows,
 //! зашифрованими для поточного користувача.
 
 use std::sync::Arc;
 
 use sa_access::GrantStore;
 use sa_twitch::TokenStore;
+use sa_youtube::LoginStore;
 
 #[cfg(windows)]
 pub fn twitch_store() -> Arc<dyn TokenStore> {
     Arc::new(windows::Twitch)
+}
+
+#[cfg(windows)]
+pub fn youtube_store() -> Arc<dyn LoginStore> {
+    Arc::new(windows::Youtube)
 }
 
 #[cfg(windows)]
@@ -23,6 +29,11 @@ pub fn twitch_store() -> Arc<dyn TokenStore> {
 }
 
 #[cfg(not(windows))]
+pub fn youtube_store() -> Arc<dyn LoginStore> {
+    Arc::new(sa_youtube::MemoryStore::default())
+}
+
+#[cfg(not(windows))]
 pub fn access_store() -> Arc<dyn GrantStore> {
     Arc::new(sa_access::MemoryStore::default())
 }
@@ -34,9 +45,11 @@ mod windows {
     use keyring_core::{CredentialStore, Entry, Error, Result};
     use sa_access::{Grant, GrantStore};
     use sa_twitch::{TokenStore, Tokens};
+    use sa_youtube::{Login, LoginStore};
     use serde::{Serialize, de::DeserializeOwned};
 
     pub struct Twitch;
+    pub struct Youtube;
     pub struct Access;
 
     fn entry(name: &str) -> Result<Entry> {
@@ -70,6 +83,10 @@ mod windows {
         sa_twitch::Error::Storage(error.to_string())
     }
 
+    fn youtube_error(error: Error) -> sa_youtube::Error {
+        sa_youtube::Error::Storage(error.to_string())
+    }
+
     fn access_error(error: Error) -> sa_access::Error {
         sa_access::Error::Storage(error.to_string())
     }
@@ -83,6 +100,18 @@ mod windows {
         }
         fn clear(&self) -> sa_twitch::Result<()> {
             clear("twitch").map_err(twitch_error)
+        }
+    }
+
+    impl LoginStore for Youtube {
+        fn load(&self) -> sa_youtube::Result<Option<Login>> {
+            load("youtube").map_err(youtube_error)
+        }
+        fn save(&self, login: &Login) -> sa_youtube::Result<()> {
+            save("youtube", login).map_err(youtube_error)
+        }
+        fn clear(&self) -> sa_youtube::Result<()> {
+            clear("youtube").map_err(youtube_error)
         }
     }
 

@@ -8,7 +8,7 @@ let worker;
 before(async () => {
   worker = await unstable_dev("src/index.ts", {
     config: "wrangler.jsonc", persist: false, logLevel: "error",
-    vars: { ADMIN_PASSWORD: PASSWORD }, experimental: { disableExperimentalWarning: true },
+    vars: { ADMIN_PASSWORD: PASSWORD, GOOGLE_CLIENT_ID: "google-id", GOOGLE_CLIENT_SECRET: "google-secret" }, experimental: { disableExperimentalWarning: true },
   });
 });
 after(() => worker?.stop());
@@ -30,11 +30,16 @@ test("код діє один раз, скасування забирає дос�
   assert.deepEqual((await call("POST", "/v1/check", { token })).body, { active: true });
   assert.deepEqual(await call("POST", "/v1/activate", { code }), { status: 403, body: { error: "used" } });
 
+  assert.deepEqual((await call("POST", "/v1/google", { token })).body, { id: "google-id", secret: "google-secret" });
+
   const [invite] = (await admin("GET", "/admin/invites")).body;
   assert.equal(invite.label, "Олена");
   assert.ok(invite.usedAt && !JSON.stringify(invite).includes(token));
   await admin("POST", "/admin/revoke", { id: invite.id });
   assert.deepEqual((await call("POST", "/v1/check", { token })).body, { active: false });
+  for (const dead of [token, "вигаданий"]) {
+    assert.deepEqual(await call("POST", "/v1/google", { token: dead }), { status: 403, body: { error: "revoked" } });
+  }
 });
 
 test("одночасні активації: виграє одна", async () => {

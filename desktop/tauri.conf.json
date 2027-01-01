@@ -13,7 +13,7 @@
     "windows": [],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
-      "capabilities": ["main"]
+      "capabilities": ["main", "overlay"]
     }
   },
   "bundle": {

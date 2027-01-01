@@ -1,10 +1,10 @@
 import {
   AudioLines, CalendarClock, LayoutDashboard, type LucideIcon,
-  MessagesSquare, Plug, Settings, ShieldCheck, Volume2,
+  MessagesSquare, Plug, Settings, ShieldCheck, Users, Volume2,
 } from "lucide-react";
 
 export type PageId =
-  | "dashboard" | "chat" | "tts" | "events" | "control"
+  | "dashboard" | "chat" | "viewers" | "tts" | "events" | "control"
   | "audio" | "integrations" | "settings";
 
 export interface Page {
@@ -16,6 +16,7 @@ export interface Page {
 export const pages: Page[] = [
   { id: "dashboard", title: "Dashboard", icon: LayoutDashboard },
   { id: "chat", title: "Multi-Platform Chat", icon: MessagesSquare },
+  { id: "viewers", title: "Учасники чату", icon: Users },
   { id: "tts", title: "Chat TTS", icon: AudioLines },
   { id: "events", title: "Stream Events", icon: CalendarClock },
   { id: "control", title: "Channel Control", icon: ShieldCheck },

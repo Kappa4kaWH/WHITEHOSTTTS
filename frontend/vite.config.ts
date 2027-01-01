@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  build: { target: "es2022" },
+  build: { target: "es2022", rollupOptions: { input: ["index.html", "overlay.html"] } },
   test: { environment: "jsdom" },
 });

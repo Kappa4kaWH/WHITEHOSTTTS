@@ -12,6 +12,8 @@ pub enum Error {
     Expired,
     #[error("access revoked")]
     Revoked,
+    #[error("google keys are not configured")]
+    NoGoogle,
     #[error("server unavailable: {0}")]
     Unavailable(String),
     #[error("secret storage: {0}")]
@@ -25,6 +27,7 @@ impl Error {
             Self::Used => "used",
             Self::Expired => "expired",
             Self::Revoked => "revoked",
+            Self::NoGoogle => "no_google",
             Self::Unavailable(_) => "unavailable",
             Self::Storage(_) => "storage",
         }
@@ -36,6 +39,9 @@ impl Error {
             Self::Used => "Цей код уже використано. Попросіть новий.",
             Self::Expired => "Строк дії коду минув. Попросіть новий.",
             Self::Revoked => "Доступ скасовано. Щоб користуватися програмою, попросіть новий код.",
+            Self::NoGoogle => {
+                "Вхід у YouTube ще не налаштовано: власник має додати ключі Google на сервері."
+            }
             Self::Unavailable(_) => {
                 "Сервер кодів не відповідає. Перевірте інтернет і спробуйте ще раз."
             }

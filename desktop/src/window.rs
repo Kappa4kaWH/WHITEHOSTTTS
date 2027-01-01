@@ -1,8 +1,19 @@
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use sa_core::bus::AppEvent;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use crate::state::AppState;
+use crate::{overlay, state::AppState};
 
-pub const LABEL: &str = "main";
+pub const MAIN: &str = "main";
+
+/// Надсилає подію вікну, якщо воно відкрите.
+pub fn emit<T: Serialize + Clone>(app: &AppHandle, label: &str, event: &str, payload: T) {
+    if app.get_webview_window(label).is_some()
+        && let Err(error) = app.emit_to(label, event, payload)
+    {
+        tracing::warn!(%error, event, "event was not delivered");
+    }
+}
 
 /// Показує вікно або створює його заново.
 ///
@@ -18,18 +29,27 @@ pub fn open(app: &AppHandle) {
 }
 
 fn show_or_create(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(window) = app.get_webview_window(LABEL) {
+    if let Some(window) = app.get_webview_window(MAIN) {
         window.unminimize()?;
         window.show()?;
         return window.set_focus();
     }
-    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
+    let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("WHITEHOST TTS")
         .inner_size(1180.0, 760.0)
         .min_inner_size(760.0, 520.0)
         .center()
         .background_color(tauri::window::Color(14, 17, 22, 255))
         .build()?;
+    let app = app.clone();
+    window.on_window_event(move |event| {
+        // Чат поверх вікон не повинен тримати програму, якщо хрестик має її завершувати.
+        if matches!(event, WindowEvent::Destroyed)
+            && !app.state::<AppState>().settings().close_to_tray
+        {
+            app.exit(0);
+        }
+    });
     Ok(())
 }
 
@@ -39,12 +59,13 @@ pub fn forward_events(app: &AppHandle) {
     let mut events = app.state::<AppState>().bus.subscribe();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.next().await {
-            app.state::<AppState>().feed.record(&event);
-            if app.get_webview_window(LABEL).is_none() {
-                continue;
+            let state = app.state::<AppState>();
+            state.feed.record(&event);
+            if let AppEvent::Chat(message) = &event {
+                state.viewers.record(message);
             }
-            if let Err(error) = app.emit_to(LABEL, "app-event", event) {
-                tracing::warn!(%error, "event was not delivered");
+            for label in [MAIN, overlay::LABEL] {
+                emit(&app, label, "app-event", event.clone());
             }
         }
     });

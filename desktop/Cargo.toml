@@ -14,12 +14,14 @@ sa-access.workspace = true
 sa-core.workspace = true
 sa-tts.workspace = true
 sa-twitch.workspace = true
+sa-youtube.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }

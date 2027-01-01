@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use sa_tts::{Device, Result, Settings, Status, devices};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::{state::AppState, window};
 
@@ -30,7 +30,8 @@ pub fn forward(app: &AppHandle) {
     let mut events = app.state::<AppState>().bus.subscribe();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.next().await {
-            handle.state::<AppState>().tts.handle(&event);
+            let state = handle.state::<AppState>();
+            state.tts.handle(&event, state.viewers.spoken(&event).as_deref());
         }
     });
 
@@ -39,11 +40,7 @@ pub fn forward(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         while status.changed().await.is_ok() {
             let current = status.borrow_and_update().clone();
-            if app.get_webview_window(window::LABEL).is_some()
-                && let Err(error) = app.emit_to(window::LABEL, "tts-status", current)
-            {
-                tracing::warn!(%error, "tts status was not delivered");
-            }
+            window::emit(&app, window::MAIN, "tts-status", current);
         }
     });
 }

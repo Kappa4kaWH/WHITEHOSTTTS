@@ -87,6 +87,13 @@ struct Checked {
     active: bool,
 }
 
+/// Ключі застосунку Google, які власник зберігає на сервері.
+#[derive(Deserialize)]
+pub struct GoogleClient {
+    pub id: String,
+    pub secret: String,
+}
+
 #[derive(Deserialize)]
 struct Refusal {
     error: String,
@@ -124,6 +131,13 @@ impl Access {
         self.store.save(&Grant { token, confirmed_at: now() })?;
         self.set(Status::Open);
         Ok(())
+    }
+
+    pub async fn google_client(&self) -> Result<GoogleClient> {
+        let (Some(server), Some(grant)) = (&self.server, self.store.load()?) else {
+            return Err(Error::NoGoogle);
+        };
+        server.post("/v1/google", &serde_json::json!({ "token": grant.token })).await
     }
 
     pub async fn check(&self) {
@@ -205,6 +219,7 @@ impl Server {
             "used" => Error::Used,
             "expired" => Error::Expired,
             "revoked" => Error::Revoked,
+            "not_configured" => Error::NoGoogle,
             _ => Error::Unavailable(status.to_string()),
         })
     }

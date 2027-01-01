@@ -10,6 +10,17 @@ Cloudflare Worker, якому вистачає безкоштовного пла
 4. У налаштуваннях Worker, розділ **Variables and Secrets**, додайте `ADMIN_PASSWORD` з типом **Secret**: ваш пароль, щонайменше 12 символів. Не зберігайте його в репозиторії.
 5. Адресу `https://whitehost-tts.….workers.dev` впишіть у `INVITE_SERVER` у `desktop/src/state.rs` і зберіть програму.
 
+## Ключі Google для YouTube
+
+Програма отримує їх із сервера лише з дійсним доступом, у коді та інсталяторі їх немає.
+
+1. У [Google Cloud](https://console.cloud.google.com/) створіть проєкт і ввімкніть **YouTube Data API v3**.
+2. У **Google Auth Platform** заповніть назву й пошту, Audience: **External**. Натисніть **Publish app**, щоб стан став **In production**. У стані Testing вхід діє лише 7 днів.
+3. У **Clients** створіть клієнт типу **Desktop app**.
+4. Його Client ID і Client secret додайте в Cloudflare як `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET`, обидва з типом **Secret**.
+
+Без перевірки Google програмою можуть користуватися до 100 людей, під час входу вони бачать попередження. Ліміт YouTube: 10 000 одиниць на добу на всіх, приблизно 5–10 годин читання чату.
+
 ## Як це працює
 
 - Код діє один раз. Після активації комп'ютер отримує власний ключ, що лежить у Диспетчері облікових даних Windows.

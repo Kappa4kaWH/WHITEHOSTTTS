@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["access", "backend", "desktop", "platform-integrations/twitch", "tts"]
+members = ["access", "backend", "desktop", "platform-integrations/twitch", "platform-integrations/youtube", "tts"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "LicenseRef-Proprietary"
 publish = false
@@ -12,6 +12,7 @@ publish = false
 sa-access = { path = "access" }
 sa-core = { path = "backend" }
 sa-twitch = { path = "platform-integrations/twitch" }
+sa-youtube = { path = "platform-integrations/youtube" }
 sa-tts = { path = "tts" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"

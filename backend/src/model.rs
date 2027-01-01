@@ -90,7 +90,7 @@ pub struct StreamEvent {
     pub id: String,
     pub kind: StreamEventKind,
     pub user_name: Option<String>,
-    /// Кількість або сума в найменших одиницях валюти.
+    /// Кількість, а разом із `currency` сума в сотих частках валюти.
     pub amount: Option<i64>,
     pub currency: Option<String>,
     pub message: Option<String>,

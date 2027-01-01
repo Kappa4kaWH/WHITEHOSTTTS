@@ -88,7 +88,8 @@ impl Settings {
     }
 
     /// Готовий текст або `None`, якщо повідомлення читати не треба.
-    pub fn message(&self, message: &ChatMessage) -> Option<String> {
+    /// `spoken`: ім'я, яке власник сам дав цьому глядачеві.
+    pub fn message(&self, message: &ChatMessage, spoken: Option<&str>) -> Option<String> {
         let author = &message.author;
         let trusted = author.is_owner || author.is_moderator;
         let allowed = match self.audience {
@@ -112,8 +113,9 @@ impl Settings {
             return None;
         }
         let text = self.cut(body)?;
-        Some(if self.read_names && !self.is_blocked(&author.name) {
-            match self.cut(&author.name) {
+        let name = spoken.or(Some(&*author.name).filter(|name| !self.is_blocked(name)));
+        Some(if self.read_names {
+            match name.and_then(|name| self.cut(name)) {
                 Some(name) => format!("{name} каже: {text}"),
                 None => text,
             }
@@ -122,14 +124,12 @@ impl Settings {
         })
     }
 
-    pub fn event(&self, event: &StreamEvent) -> Option<String> {
+    pub fn event(&self, event: &StreamEvent, spoken: Option<&str>) -> Option<String> {
         if !self.read_events {
             return None;
         }
-        let who = event
-            .user_name
-            .as_deref()
-            .filter(|name| !self.is_blocked(name))
+        let who = spoken
+            .or(event.user_name.as_deref().filter(|name| !self.is_blocked(name)))
             .map(normalize)
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "анонім".into());
@@ -141,6 +141,12 @@ impl Settings {
             Kind::GiftSubscription => format!("дарує підписки. кількість: {amount}"),
             Kind::Bits => format!("надсилає біти. кількість: {amount}"),
             Kind::Raid => format!("приходить із рейдом. глядачів: {amount}"),
+            Kind::SuperChat => format!("надсилає суперчат. {}", money(event)),
+            Kind::SuperSticker => format!("надсилає суперстікер. {}", money(event)),
+            Kind::Membership if amount > 1 => {
+                format!("продовжує спонсорство. місяців разом: {amount}")
+            }
+            Kind::Membership => "стає спонсором каналу".into(),
             _ => "підтримує канал".into(),
         };
         // Текст до бітів уже прозвучить як звичайне повідомлення чату.
@@ -164,6 +170,19 @@ impl Settings {
         let text = text.to_lowercase();
         self.blocked_words.iter().any(|word| text.contains(word))
     }
+}
+
+/// «Сума в гривнях: 50» не потребує відмінювання числа.
+fn money(event: &StreamEvent) -> String {
+    let currency = match event.currency.as_deref() {
+        Some("UAH") => "сума в гривнях",
+        Some("USD") => "сума в доларах",
+        Some("EUR") => "сума в євро",
+        Some("PLN") => "сума в злотих",
+        Some("GBP") => "сума у фунтах",
+        _ => return String::new(),
+    };
+    event.amount.map_or(String::new(), |amount| format!("{currency}: {}", amount / 100))
 }
 
 fn split_command(text: &str) -> (bool, &str) {
@@ -213,9 +232,27 @@ mod tests {
     #[test]
     fn names_are_optional() {
         let mut settings = Settings::default();
-        assert_eq!(settings.message(&message("Привіт!")).unwrap(), "олена каже: привіт!");
+        assert_eq!(settings.message(&message("Привіт!"), None).unwrap(), "олена каже: привіт!");
         settings.read_names = false;
-        assert_eq!(settings.message(&message("Привіт!")).unwrap(), "привіт!");
+        assert_eq!(settings.message(&message("Привіт!"), None).unwrap(), "привіт!");
+    }
+
+    #[test]
+    fn own_name_replaces_the_account_name() {
+        let settings = Settings { blocked_words: vec!["олена".into()], ..Settings::default() };
+        assert_eq!(settings.message(&message("Привіт"), None).unwrap(), "привіт");
+        let named = settings.message(&message("Привіт"), Some("Леся")).unwrap();
+        assert_eq!(named, "леся каже: привіт");
+        let follow = settings.event(&event(Kind::Follow, 0, ""), Some("Леся")).unwrap();
+        assert!(follow.starts_with("леся тепер"));
+    }
+
+    #[test]
+    fn youtube_money_is_phrased() {
+        let mut gift = event(Kind::SuperChat, 5000, "Тримай");
+        gift.currency = Some("UAH".into());
+        let phrase = Settings::default().event(&gift, None).unwrap();
+        assert_eq!(phrase, "олена надсилає суперчат. сума в гривнях: п'ятдесят. тримай");
     }
 
     #[test]
@@ -226,20 +263,20 @@ mod tests {
             ..Settings::default()
         }
         .sanitized();
-        assert_eq!(settings.message(&message("!uptime")), None);
-        assert_eq!(settings.message(&message("тут спамлять")), None);
-        assert_eq!(settings.message(&message("🔥")), None);
+        assert_eq!(settings.message(&message("!uptime"), None), None);
+        assert_eq!(settings.message(&message("тут спамлять"), None), None);
+        assert_eq!(settings.message(&message("🔥"), None), None);
         let mut bot = message("Привіт");
         bot.author.login = "nightbot".into();
-        assert_eq!(settings.message(&bot), None);
-        assert!(settings.message(&message("Привіт")).is_some());
+        assert_eq!(settings.message(&bot, None), None);
+        assert!(settings.message(&message("Привіт"), None).is_some());
     }
 
     #[test]
     fn command_mode_reads_only_the_command() {
         let settings = Settings { command_only: true, read_names: false, ..Settings::default() };
-        assert_eq!(settings.message(&message("Привіт")), None);
-        assert_eq!(settings.message(&message("!TTS Привіт")).unwrap(), "привіт");
+        assert_eq!(settings.message(&message("Привіт"), None), None);
+        assert_eq!(settings.message(&message("!TTS Привіт"), None).unwrap(), "привіт");
     }
 
     #[test]
@@ -247,21 +284,21 @@ mod tests {
         let mut settings = Settings { audience: Audience::Subscribers, ..Settings::default() };
         let mut subscriber = message("Привіт");
         subscriber.author.is_subscriber = true;
-        assert!(settings.message(&subscriber).is_some());
-        assert!(settings.message(&message("Привіт")).is_none());
+        assert!(settings.message(&subscriber, None).is_some());
+        assert!(settings.message(&message("Привіт"), None).is_none());
         settings.audience = Audience::Moderators;
-        assert!(settings.message(&subscriber).is_none());
+        assert!(settings.message(&subscriber, None).is_none());
     }
 
     #[test]
     fn events_are_phrased() {
         let settings = Settings::default();
-        let raid = settings.event(&event(Kind::Raid, 42, "")).unwrap();
+        let raid = settings.event(&event(Kind::Raid, 42, ""), None).unwrap();
         assert_eq!(raid, "олена приходить із рейдом. глядачів: сорок два.");
-        let resub = settings.event(&event(Kind::Resubscription, 5, "Люблю стріми")).unwrap();
+        let resub = settings.event(&event(Kind::Resubscription, 5, "Люблю стріми"), None).unwrap();
         assert!(resub.ends_with("місяців разом: п'ять. люблю стріми"));
         let silent = Settings { read_events: false, ..Settings::default() };
-        assert_eq!(silent.event(&event(Kind::Follow, 0, "")), None);
+        assert_eq!(silent.event(&event(Kind::Follow, 0, ""), None), None);
     }
 
     #[test]

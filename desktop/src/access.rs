@@ -1,13 +1,13 @@
 //! Вхід за інвайт-кодом.
 
 use sa_access::{Result, Status};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
-use crate::{state::AppState, window};
+use crate::{overlay, state::AppState, window};
 
 type App<'a> = State<'a, AppState>;
 
-/// Вмикає Twitch, коли доступ є, і вимикає, коли його забрали.
+/// Вмикає платформи, коли доступ є, і вимикає, коли його забрали.
 pub fn start(app: &AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move { handle.state::<AppState>().access.watch().await });
@@ -19,14 +19,12 @@ pub fn start(app: &AppHandle) {
             let current = status.borrow_and_update().clone();
             let state = app.state::<AppState>();
             state.start_twitch();
+            state.start_youtube();
+            overlay::apply(&app);
             if current != Status::Open {
                 state.tts.clear();
             }
-            if app.get_webview_window(window::LABEL).is_some()
-                && let Err(error) = app.emit_to(window::LABEL, "access-status", current)
-            {
-                tracing::warn!(%error, "access status was not delivered");
-            }
+            window::emit(&app, window::MAIN, "access-status", current);
             if status.changed().await.is_err() {
                 return;
             }

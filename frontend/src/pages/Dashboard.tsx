@@ -85,11 +85,31 @@ function TwitchCard() {
   );
 }
 
+function YoutubeCard() {
+  const { youtube } = useLive();
+  const navigate = useNavigate();
+  const status = youtube?.status;
+  const account = status && "account" in status ? status.account : undefined;
+  return (
+    <Panel title="YouTube">
+      <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 p-4 [&>dt]:text-muted">
+        <dt>З'єднання</dt><dd><StatusText {...describeStatus(status)} /></dd>
+        {account && <><dt>Канал</dt><dd>{account.name}</dd></>}
+        {status?.state === "connected" && <><dt>Трансляція</dt><dd>{status.title}</dd></>}
+      </dl>
+      <div className="border-t border-line p-4">
+        <Button onClick={() => navigate("integrations")}>Налаштувати YouTube</Button>
+      </div>
+    </Panel>
+  );
+}
+
 export function Dashboard() {
   const { metrics, info, error } = useMetrics();
   return (
     <div className="grid gap-6">
       <TwitchCard />
+      <YoutubeCard />
 
       <Panel title="Навантаження на комп'ютер">
         {error ? (

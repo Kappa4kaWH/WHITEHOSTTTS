@@ -123,7 +123,7 @@ impl Tts {
         });
     }
 
-    pub fn handle(&self, event: &AppEvent) {
+    pub fn handle(&self, event: &AppEvent, spoken: Option<&str>) {
         let mut state = self.0.lock();
         let item = match event {
             AppEvent::Removal(removal) => {
@@ -134,14 +134,16 @@ impl Tts {
                 return self.0.changed(state);
             }
             _ if !state.settings.enabled => return,
-            AppEvent::Chat(m) => state.settings.message(m).map(|phrase| Item {
+            AppEvent::Chat(m) => state.settings.message(m, spoken).map(|phrase| Item {
                 phrase,
                 source: Some((m.platform, m.id.clone(), m.author.id.clone())),
                 test: false,
             }),
-            AppEvent::Stream(e) => {
-                state.settings.event(e).map(|phrase| Item { phrase, source: None, test: false })
-            }
+            AppEvent::Stream(e) => state.settings.event(e, spoken).map(|phrase| Item {
+                phrase,
+                source: None,
+                test: false,
+            }),
             AppEvent::Held(_) | AppEvent::HeldResolved(_) => None,
         };
         let Some(item) = item else { return };

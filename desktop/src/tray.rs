@@ -4,12 +4,22 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::window;
+use crate::{overlay, window};
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItemBuilder::with_id("open", "Відкрити").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Вийти").build(app)?;
-    let menu = MenuBuilder::new(app).item(&open).separator().item(&quit).build()?;
+    let chat =
+        MenuItemBuilder::with_id("overlay", "Чат поверх вікон: показати або сховати").build(app)?;
+    let lock = MenuItemBuilder::with_id("lock", "Чат поверх вікон: зафіксувати або звільнити")
+        .build(app)?;
+    let menu = MenuBuilder::new(app)
+        .item(&open)
+        .separator()
+        .items(&[&chat, &lock])
+        .separator()
+        .item(&quit)
+        .build()?;
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("WHITEHOST TTS")
@@ -17,6 +27,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => window::open(app),
+            "overlay" => overlay::toggle_open(app),
+            "lock" => overlay::toggle_lock(app),
             "quit" => app.exit(0),
             _ => {}
         })

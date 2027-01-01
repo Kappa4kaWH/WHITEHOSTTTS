@@ -5,7 +5,7 @@ use sa_twitch::{
     Suspicion, UserInfo,
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
@@ -32,11 +32,7 @@ pub fn forward_status(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         while status.changed().await.is_ok() {
             let current = status.borrow_and_update().clone();
-            if app.get_webview_window(window::LABEL).is_some()
-                && let Err(error) = app.emit_to(window::LABEL, "twitch-status", current)
-            {
-                tracing::warn!(%error, "twitch status was not delivered");
-            }
+            window::emit(&app, window::MAIN, "twitch-status", current);
         }
     });
 }

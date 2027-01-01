@@ -20,6 +20,7 @@ npm run build    # інсталятор: target/release/bundle/nsis
 - `backend` — ядро: шина подій, налаштування, SQLite, вимірювання ресурсів
 - `desktop` — Tauri: вікно, трей, автозапуск, команди
 - `platform-integrations/twitch` — вхід, чат, події та модерація Twitch
+- `platform-integrations/youtube` — вхід Google, чат, події та модерація YouTube
 - `tts` — локальне українське озвучування: правила, нормалізація, синтез, черга
 - `access` — доступ за інвайт-кодом
 - `server` — сервер інвайт-кодів на Cloudflare, [інструкція](server/README.md)

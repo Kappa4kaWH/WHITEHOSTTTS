@@ -60,21 +60,21 @@ fn queue_follows_moderation_and_switches() {
     let queued = || status.borrow().queued;
     tts.set_paused(true);
     for (id, user) in [("1", "a"), ("2", "b"), ("3", "a"), ("4", "c")] {
-        tts.handle(&chat(id, user));
+        tts.handle(&chat(id, user), None);
     }
     assert_eq!(queued(), 4);
     for (removed, left) in [(Removed::User("a".into()), 2), (Removed::Message("2".into()), 1)] {
-        tts.handle(&AppEvent::Removal(Arc::new(ChatRemoval {
-            platform: Platform::Twitch,
-            removed,
-        })));
+        tts.handle(
+            &AppEvent::Removal(Arc::new(ChatRemoval { platform: Platform::Twitch, removed })),
+            None,
+        );
         assert_eq!(queued(), left);
     }
-    (0..100).for_each(|i| tts.handle(&chat(&i.to_string(), "d")));
+    (0..100).for_each(|i| tts.handle(&chat(&i.to_string(), "d"), None));
     assert_eq!(queued(), 30);
     tts.configure(Settings { enabled: false, ..Settings::default() });
     assert_eq!(queued(), 0);
-    tts.handle(&chat("5", "a"));
+    tts.handle(&chat("5", "a"), None);
     assert_eq!(queued(), 0);
 }
 

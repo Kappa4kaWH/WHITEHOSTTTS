@@ -18,8 +18,10 @@ export interface Metrics {
   processCount: number;
 }
 
+export type Platform = "twitch" | "youtube" | "kick";
+
 export interface ChatMessage {
-  platform: "twitch" | "youtube" | "kick";
+  platform: Platform;
   id: string;
   author: {
     id: string; login: string; name: string;
@@ -102,6 +104,48 @@ export interface TwitchView {
   enabled: boolean;
   clientId: string;
   builtIn: boolean;
+}
+
+export interface YoutubeAccount {
+  id: string;
+  name: string;
+}
+
+export type YoutubeStatus =
+  | { state: "signed_out"; error: ApiError | null }
+  | { state: "awaiting_user"; url: string }
+  | { state: "disabled" }
+  | { state: "connecting" }
+  | { state: "waiting"; account: YoutubeAccount }
+  | { state: "connected"; account: YoutubeAccount; title: string }
+  | { state: "reconnecting"; account: YoutubeAccount | null; error: ApiError };
+
+export interface YoutubeView {
+  status: YoutubeStatus;
+  enabled: boolean;
+}
+
+export interface Viewer {
+  platform: Platform;
+  id: string;
+  login: string;
+  name: string;
+  isOwner: boolean;
+  isModerator: boolean;
+  isSubscriber: boolean;
+  messages: number;
+  lastAt: number | null;
+  /** Ім'я, яким глядача називає озвучування. */
+  spoken: string | null;
+}
+
+export interface OverlaySettings {
+  open: boolean;
+  locked: boolean;
+  clickThrough: boolean;
+  /** Непрозорість фону, 0–100 %. */
+  opacity: number;
+  fontSize: number;
 }
 
 export interface UserInfo extends Account {
@@ -220,6 +264,33 @@ export const twitch = {
   chatSettings: () => invoke<ChatSettings>("twitch_chat_settings"),
   setChatMode: (mode: ChatMode, enabled: boolean, value?: number) =>
     invoke<ChatSettings>("twitch_set_chat_mode", { mode, enabled, value }),
+};
+
+export const youtube = {
+  view: () => invoke<YoutubeView>("youtube_view"),
+  setEnabled: (enabled: boolean) => invoke<void>("youtube_set_enabled", { enabled }),
+  signIn: () => invoke<void>("youtube_sign_in"),
+  openSignIn: () => invoke<void>("youtube_open_sign_in"),
+  cancelSignIn: () => invoke<void>("youtube_cancel_sign_in"),
+  signOut: () => invoke<void>("youtube_sign_out"),
+  findStream: () => invoke<void>("youtube_find_stream"),
+  send: (text: string) => invoke<void>("youtube_send", { text }),
+  deleteMessage: (id: string) => invoke<void>("youtube_delete_message", { id }),
+  ban: (userId: string, seconds?: number) => invoke<void>("youtube_ban", { userId, seconds }),
+  unban: (userId: string) => invoke<void>("youtube_unban", { userId }),
+  setModerator: (userId: string, moderator: boolean) =>
+    invoke<void>("youtube_set_moderator", { userId, moderator }),
+};
+
+export const viewers = {
+  list: () => invoke<Viewer[]>("viewers_list"),
+  setName: ({ platform, id, login, name }: Viewer, spoken: string) =>
+    invoke<void>("viewers_set_name", { name: { platform, id, login, name, spoken } }),
+};
+
+export const overlay = {
+  view: () => invoke<OverlaySettings>("overlay_view"),
+  save: (settings: OverlaySettings) => invoke<void>("overlay_save", { settings }),
 };
 
 export const tts = {
