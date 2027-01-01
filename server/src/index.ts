@@ -1,6 +1,7 @@
 import { sameSecret } from "./crypto";
 import { Invites } from "./invites";
 import { page } from "./page";
+import { aboutPage, privacyPage } from "./public";
 
 export { Invites };
 
@@ -65,6 +66,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   switch (call) {
     case "GET /":
       return page();
+    case "GET /about":
+      return aboutPage();
+    case "GET /privacy":
+      return privacyPage();
     case "POST /v1/activate": {
       const result = await invites.activate(text((await read(request)).code, 40));
       return "token" in result ? json(result) : json({ error: result.denied }, 403);

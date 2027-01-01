@@ -68,3 +68,11 @@ test("сторінка відкривається, а дані без парол
   for (let i = 0; i < 9; i++) await call("GET", "/admin/invites", undefined, "не той");
   assert.equal((await call("GET", "/admin/invites", undefined, PASSWORD)).status, 429);
 });
+
+test("публічні сторінки відкриваються без пароля", async () => {
+  for (const [path, heading] of [["/about", "WHITEHOST TTS"], ["/privacy", "Політика приватності"]]) {
+    const response = await worker.fetch(path);
+    assert.equal(response.status, 200);
+    assert.ok((await response.text()).includes(`<h1>${heading}`));
+  }
+});

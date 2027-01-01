@@ -15,7 +15,7 @@ Cloudflare Worker, якому вистачає безкоштовного пла
 Програма отримує їх із сервера лише з дійсним доступом, у коді та інсталяторі їх немає.
 
 1. У [Google Cloud](https://console.cloud.google.com/) створіть проєкт і ввімкніть **YouTube Data API v3**.
-2. У **Google Auth Platform** заповніть назву й пошту, Audience: **External**. Натисніть **Publish app**, щоб стан став **In production**. У стані Testing вхід діє лише 7 днів.
+2. У **Google Auth Platform** заповніть назву й пошту, Audience: **External**. У **Branding** вкажіть сторінки сервера: домашню `/about` і політику приватності `/privacy`. Натисніть **Publish app**, щоб стан став **In production**. У стані Testing вхід діє лише 7 днів.
 3. У **Clients** створіть клієнт типу **Desktop app**.
 4. Його Client ID і Client secret додайте в Cloudflare як `GOOGLE_CLIENT_ID` і `GOOGLE_CLIENT_SECRET`, обидва з типом **Secret**.
 
