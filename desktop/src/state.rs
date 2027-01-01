@@ -16,7 +16,7 @@ const TTS_KEY: &str = "tts";
 pub const BUILT_IN_CLIENT_ID: Option<&str> = Some("hrbfap1tqa7zm92t2e513jk8zkmphn");
 
 /// Адреса сервера інвайт-кодів. `None`: програма працює без коду.
-const INVITE_SERVER: Option<&str> = None;
+const INVITE_SERVER: Option<&str> = Some("https://whitehost-tts.kappa4ka.workers.dev");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
