@@ -82,7 +82,9 @@ pub fn twitch_set_enabled(state: App<'_>, enabled: bool) -> Result<()> {
 #[tauri::command(async)]
 pub fn twitch_sign_in(state: App<'_>) -> Result<()> {
     save(&state, TwitchConfig { enabled: true, ..state.twitch_config() })?;
-    state.twitch.sign_in();
+    if state.access.is_open() {
+        state.twitch.sign_in();
+    }
     Ok(())
 }
 

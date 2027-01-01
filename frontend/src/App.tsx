@@ -1,4 +1,5 @@
 import { useState, type ComponentType } from "react";
+import { AccessGate } from "./components/AccessGate";
 import { LiveProvider } from "./lib/live";
 import { NavigationContext } from "./lib/navigation";
 import { SpeechProvider } from "./lib/speech";
@@ -18,6 +19,10 @@ const content: Record<PageId, ComponentType> = {
 };
 
 export default function App() {
+  return <AccessGate><Main /></AccessGate>;
+}
+
+function Main() {
   const [current, setCurrent] = useState<PageId>("dashboard");
   const page = pages.find((p) => p.id === current) ?? pages[0]!;
   const Content = content[page.id];

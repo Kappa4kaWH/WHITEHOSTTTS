@@ -1,14 +1,15 @@
 [workspace]
 resolver = "3"
-members = ["backend", "desktop", "platform-integrations/twitch", "tts"]
+members = ["access", "backend", "desktop", "platform-integrations/twitch", "tts"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 license = "LicenseRef-Proprietary"
 publish = false
 
 [workspace.dependencies]
+sa-access = { path = "access" }
 sa-core = { path = "backend" }
 sa-twitch = { path = "platform-integrations/twitch" }
 sa-tts = { path = "tts" }

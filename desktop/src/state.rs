@@ -1,6 +1,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use std::{path::PathBuf, time::Instant};
 
+use sa_access::Access;
 use sa_core::{Result, bus::EventBus, metrics::Meter, settings::Settings, storage::Storage};
 use sa_tts::Tts;
 use sa_twitch::{Endpoints, Twitch};
@@ -13,6 +14,9 @@ const TTS_KEY: &str = "tts";
 
 /// Client ID застосунку Twitch. Це відкритий ідентифікатор, не секрет.
 pub const BUILT_IN_CLIENT_ID: Option<&str> = Some("hrbfap1tqa7zm92t2e513jk8zkmphn");
+
+/// Адреса сервера інвайт-кодів. `None`: програма працює без коду.
+const INVITE_SERVER: Option<&str> = None;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -28,6 +32,7 @@ impl Default for TwitchConfig {
 }
 
 pub struct AppState {
+    pub access: Access,
     pub bus: EventBus,
     pub feed: Feed,
     pub started: Instant,
@@ -63,6 +68,7 @@ impl AppState {
             tauri::async_runtime::handle().inner().clone(),
         )?;
         Ok(Self {
+            access: Access::new(INVITE_SERVER, credentials::access_store())?,
             bus,
             twitch,
             tts: Tts::start(tts_assets, tts)?,
@@ -76,7 +82,7 @@ impl AppState {
     }
 
     pub fn start_twitch(&self) {
-        if self.twitch_config().enabled {
+        if self.access.is_open() && self.twitch_config().enabled {
             self.twitch.connect();
         } else {
             self.twitch.disconnect();

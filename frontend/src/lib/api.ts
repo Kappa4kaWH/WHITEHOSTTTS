@@ -77,6 +77,12 @@ export interface ApiError {
   message: string;
 }
 
+export type AccessStatus =
+  | { state: "checking" }
+  | { state: "open" }
+  | { state: "locked"; error: ApiError | null }
+  | { state: "unverified"; error: ApiError };
+
 export interface Account {
   id: string;
   login: string;
@@ -171,6 +177,12 @@ export const api = {
   saveSettings: (view: Settings) => invoke<Settings>("save_settings", { view }),
   getMetrics: () => invoke<Metrics>("get_metrics"),
   getFeed: () => invoke<Feed>("get_feed"),
+};
+
+export const access = {
+  view: () => invoke<AccessStatus>("access_view"),
+  activate: (code: string) => invoke<void>("access_activate", { code }),
+  retry: () => invoke<void>("access_retry"),
 };
 
 export const twitch = {

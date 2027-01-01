@@ -1,11 +1,19 @@
+//! Вхід у Twitch і доступ за кодом зберігає Диспетчер облікових даних Windows,
+//! зашифрованими для поточного користувача.
+
 use std::sync::Arc;
 
+use sa_access::GrantStore;
 use sa_twitch::TokenStore;
 
-/// Вхід зберігає Диспетчер облікових даних Windows, зашифрованим для поточного користувача.
 #[cfg(windows)]
 pub fn twitch_store() -> Arc<dyn TokenStore> {
-    Arc::new(windows::CredentialManager)
+    Arc::new(windows::Twitch)
+}
+
+#[cfg(windows)]
+pub fn access_store() -> Arc<dyn GrantStore> {
+    Arc::new(windows::Access)
 }
 
 /// Програма випускається для Windows. На інших системах вхід не переживає перезапуск.
@@ -14,43 +22,79 @@ pub fn twitch_store() -> Arc<dyn TokenStore> {
     Arc::new(sa_twitch::MemoryStore::default())
 }
 
+#[cfg(not(windows))]
+pub fn access_store() -> Arc<dyn GrantStore> {
+    Arc::new(sa_access::MemoryStore::default())
+}
+
 #[cfg(windows)]
 mod windows {
-    use keyring_core::{CredentialStore, Entry, Error as KeyringError};
-    use sa_twitch::{Error, Result, TokenStore, Tokens};
     use std::sync::Arc;
 
-    pub struct CredentialManager;
+    use keyring_core::{CredentialStore, Entry, Error, Result};
+    use sa_access::{Grant, GrantStore};
+    use sa_twitch::{TokenStore, Tokens};
+    use serde::{Serialize, de::DeserializeOwned};
 
-    fn entry() -> Result<Entry> {
-        let store: Arc<CredentialStore> =
-            windows_native_keyring_store::Store::new().map_err(storage)?;
-        Entry::new_in_store(&store, "WHITEHOST TTS", "twitch").map_err(storage)
+    pub struct Twitch;
+    pub struct Access;
+
+    fn entry(name: &str) -> Result<Entry> {
+        let store: Arc<CredentialStore> = windows_native_keyring_store::Store::new()?;
+        Entry::new_in_store(&store, "WHITEHOST TTS", name)
     }
 
-    fn storage(error: KeyringError) -> Error {
-        Error::Storage(error.to_string())
+    fn load<T: DeserializeOwned>(name: &str) -> Result<Option<T>> {
+        match entry(name)?.get_secret() {
+            // Пошкоджений запис рівнозначний відсутньому: користувач увійде ще раз.
+            Ok(secret) => Ok(serde_json::from_slice(&secret).ok()),
+            Err(Error::NoEntry) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
-    impl TokenStore for CredentialManager {
-        fn load(&self) -> Result<Option<Tokens>> {
-            match entry()?.get_secret() {
-                // Пошкоджений запис рівнозначний відсутньому: користувач увійде ще раз.
-                Ok(secret) => Ok(serde_json::from_slice(&secret).ok()),
-                Err(KeyringError::NoEntry) => Ok(None),
-                Err(error) => Err(storage(error)),
-            }
-        }
+    fn save<T: Serialize>(name: &str, value: &T) -> Result<()> {
+        let secret = serde_json::to_vec(value)
+            .map_err(|e| Error::Invalid(name.to_owned(), e.to_string()))?;
+        entry(name)?.set_secret(&secret)
+    }
 
-        fn save(&self, tokens: &Tokens) -> Result<()> {
-            entry()?.set_secret(&serde_json::to_vec(tokens)?).map_err(storage)
+    fn clear(name: &str) -> Result<()> {
+        match entry(name)?.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(error) => Err(error),
         }
+    }
 
-        fn clear(&self) -> Result<()> {
-            match entry()?.delete_credential() {
-                Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-                Err(error) => Err(storage(error)),
-            }
+    fn twitch_error(error: Error) -> sa_twitch::Error {
+        sa_twitch::Error::Storage(error.to_string())
+    }
+
+    fn access_error(error: Error) -> sa_access::Error {
+        sa_access::Error::Storage(error.to_string())
+    }
+
+    impl TokenStore for Twitch {
+        fn load(&self) -> sa_twitch::Result<Option<Tokens>> {
+            load("twitch").map_err(twitch_error)
+        }
+        fn save(&self, tokens: &Tokens) -> sa_twitch::Result<()> {
+            save("twitch", tokens).map_err(twitch_error)
+        }
+        fn clear(&self) -> sa_twitch::Result<()> {
+            clear("twitch").map_err(twitch_error)
+        }
+    }
+
+    impl GrantStore for Access {
+        fn load(&self) -> sa_access::Result<Option<Grant>> {
+            load("access").map_err(access_error)
+        }
+        fn save(&self, grant: &Grant) -> sa_access::Result<()> {
+            save("access", grant).map_err(access_error)
+        }
+        fn clear(&self) -> sa_access::Result<()> {
+            clear("access").map_err(access_error)
         }
     }
 }

@@ -3248,8 +3248,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0b8895c1ea5a2cc23198273983716ed391a85079b6e38dc29fcbe4a9e4afe94"
 
 [[package]]
+name = "sa-access"
+version = "0.5.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.30",
+ "tokio",
+ "tracing",
+ "wiremock",
+]
+
+[[package]]
 name = "sa-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3263,7 +3276,7 @@ dependencies = [
 
 [[package]]
 name = "sa-tts"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ort",
  "rodio",
@@ -3277,7 +3290,7 @@ dependencies = [
 
 [[package]]
 name = "sa-twitch"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -4895,9 +4908,10 @@ dependencies = [
 
 [[package]]
 name = "whitehost-tts"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "keyring-core",
+ "sa-access",
  "sa-core",
  "sa-tts",
  "sa-twitch",

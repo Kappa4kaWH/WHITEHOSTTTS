@@ -9,3 +9,4 @@ desktop/gen/
 *.pfx
 *.p12
 tts/assets/
+.wrangler/

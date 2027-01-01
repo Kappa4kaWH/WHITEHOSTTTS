@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "./App";
-import type { TtsSettings, AppEvent, ChatMessage, Feed, Settings, StreamEvent, TwitchStatus } from "./lib/api";
+import type { AccessStatus, TtsSettings, AppEvent, ChatMessage, Feed, Settings, StreamEvent, TwitchStatus } from "./lib/api";
 import { MAX_MESSAGES, applyEvent, mergeFeed } from "./lib/feed";
 import { describeEvent, duration, megabytes, percent } from "./lib/format";
 import { pages } from "./pages/registry";
@@ -12,6 +12,7 @@ let stored: Settings;
 let failSave: boolean;
 let status: TwitchStatus;
 let history: Feed;
+let access: AccessStatus;
 let calls: [string, unknown][];
 
 const account = { id: "1", login: "kanal", name: "Kanal" };
@@ -38,11 +39,18 @@ beforeEach(() => {
   failSave = false;
   status = connected;
   history = { messages: [message("m1", "Ігор", "Привіт"), message("m2", "Kanal", "Вітаю", true)], events: [], held: [] };
+  access = { state: "open" };
   calls = [];
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   mockIPC((cmd, args) => {
     calls.push([cmd, args]);
     switch (cmd) {
+      case "access_view": return access;
+      case "access_retry": return null;
+      case "access_activate":
+        if ((args as { code: string }).code !== "ABCD-EFGH-JKMN") throw { code: "used", message: "Цей код уже використано." };
+        access = { state: "open" };
+        return null;
       case "app_info": return { version: "1.2.3", uptimeSeconds: 120 };
       case "get_metrics":
         return { cpuPercent: 1.25, memoryBytes: 150 * 1024 ** 2, coreMemoryBytes: 30 * 1024 ** 2, processCount: 6 };
@@ -87,10 +95,15 @@ afterEach(async () => {
   clearMocks();
 });
 
+async function start() {
+  render(<App />);
+  await screen.findByRole("navigation");
+}
+
 const open = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-test("показує всі 8 вкладок, і кожна відкривається", () => {
-  render(<App />);
+test("показує всі 8 вкладок, і кожна відкривається", async () => {
+  await start();
   expect(pages).toHaveLength(8);
   for (const page of pages) {
     open(page.title);
@@ -99,13 +112,13 @@ test("показує всі 8 вкладок, і кожна відкриваєт
 });
 
 test("Dashboard показує виміряні значення", async () => {
-  render(<App />);
+  await start();
   expect(await screen.findByText("150 МБ")).toBeTruthy();
   expect(screen.getByText("30 МБ")).toBeTruthy();
 });
 
 test("зміна налаштування зберігається", async () => {
-  render(<App />);
+  await start();
   open("Settings");
   const toggle = await screen.findByRole<HTMLInputElement>("switch", { name: /Згортати в трей/ });
   expect(toggle.checked).toBe(true);
@@ -116,7 +129,7 @@ test("зміна налаштування зберігається", async () =>
 
 test("помилка збереження видима, перемикач лишається старим", async () => {
   failSave = true;
-  render(<App />);
+  await start();
   open("Settings");
   const toggle = await screen.findByRole<HTMLInputElement>("switch", { name: /разом із Windows/ });
   fireEvent.click(toggle);
@@ -131,7 +144,7 @@ test("числа й тривалість форматуються українс
 });
 
 test("чат показує історію та нові повідомлення, видалені зникають", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   expect(await screen.findByText(/Привіт/)).toBeTruthy();
   await act(() => emit("app-event", { type: "chat", data: message("m3", "Оля", "Новина") } satisfies AppEvent));
@@ -143,7 +156,7 @@ test("чат показує історію та нові повідомленн�
 });
 
 test("блокування потребує підтвердження, власника заблокувати не можна", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   await screen.findByText(/Привіт/);
   const buttons = screen.getAllByRole("button", { name: "Заблокувати" });
@@ -158,7 +171,7 @@ test("блокування потребує підтвердження, влас
 });
 
 test("відповідь надсилається разом із id повідомлення", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   await screen.findByText(/Привіт/);
   fireEvent.click(screen.getAllByRole("button", { name: "Відповісти" })[0]!);
@@ -169,7 +182,7 @@ test("відповідь надсилається разом із id повід�
 
 test("без входу дії модерації сховані, а вхід показує код", async () => {
   status = { state: "signed_out", error: null };
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   await screen.findByText(/Привіт/);
   expect(screen.queryByRole("button", { name: "Заблокувати" })).toBeNull();
@@ -183,7 +196,7 @@ test("без входу дії модерації сховані, а вхід п
 });
 
 test("Channel Control вмикає режим і знаходить користувача", async () => {
-  render(<App />);
+  await start();
   open("Channel Control");
   fireEvent.click(await screen.findByRole("switch", { name: /Повільний режим/ }));
   await expect.poll(() => called("twitch_set_chat_mode")).toEqual([{ mode: "slow_mode", enabled: true, value: 30 }]);
@@ -211,7 +224,7 @@ test("події мають правильні відмінки", () => {
 });
 
 test("повідомлення можна закріпити й відкріпити", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   await screen.findByText(/Привіт/);
   fireEvent.click(screen.getAllByRole("button", { name: "Закріпити" })[0]!);
@@ -223,7 +236,7 @@ test("повідомлення можна закріпити й відкріпи
 });
 
 test("картка користувача відкривається з чату, попередження потребує причини", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   fireEvent.click(await screen.findByRole("button", { name: "Ігор" }));
   const warn = await screen.findByRole<HTMLButtonElement>("button", { name: "Попередити" });
@@ -238,7 +251,7 @@ test("картка користувача відкривається з чату
 
 test("затримане повідомлення зникає після рішення", async () => {
   history.held = [{ platform: "twitch", id: "h1", userName: "Гість", text: "сумнівне", reason: "automod", receivedAt: 0 }];
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   fireEvent.click(await screen.findByRole("button", { name: "Відхилити" }));
   await expect.poll(() => called("twitch_resolve_held")).toEqual([{ id: "h1", allow: false }]);
@@ -246,7 +259,7 @@ test("затримане повідомлення зникає після ріш
 });
 
 test("оголошення надсилається окремою командою", async () => {
-  render(<App />);
+  await start();
   open("Multi-Platform Chat");
   await screen.findByText(/Привіт/);
   open("Оголошення");
@@ -257,7 +270,7 @@ test("оголошення надсилається окремою команд�
 });
 
 test("налаштування озвучування зберігаються разом, пробна фраза звучить", async () => {
-  render(<App />);
+  await start();
   open("Chat TTS");
   fireEvent.click(await screen.findByLabelText("Микита"));
   fireEvent.click(screen.getByRole("switch", { name: /Називати автора/ }));
@@ -271,7 +284,7 @@ test("налаштування озвучування зберігаються �
 });
 
 test("помилка озвучування видима", async () => {
-  render(<App />);
+  await start();
   open("Chat TTS");
   await screen.findByText("Озвучування увімкнено");
   await act(() => emit("tts-status", {
@@ -279,4 +292,27 @@ test("помилка озвучування видима", async () => {
   }));
   expect(screen.getByRole("alert").textContent).toContain("Пристрій недоступний");
   expect(screen.getByText("У черзі: 2")).toBeTruthy();
+});
+
+test("без коду програма закрита, правильний код її відкриває", async () => {
+  access = { state: "locked", error: null };
+  render(<App />);
+  const input = await screen.findByLabelText("Інвайт-код");
+  expect(screen.queryByRole("navigation")).toBeNull();
+  const submit = (code: string) => {
+    fireEvent.change(input, { target: { value: code } });
+    fireEvent.click(screen.getByRole("button", { name: "Активувати" }));
+  };
+  submit("XXXX");
+  expect((await screen.findByRole("alert")).textContent).toContain("уже використано");
+  submit("ABCD-EFGH-JKMN");
+  expect(await screen.findByRole("navigation")).toBeTruthy();
+});
+
+test("скасований доступ закриває програму під час роботи", async () => {
+  await start();
+  access = { state: "locked", error: { code: "revoked", message: "Доступ скасовано." } };
+  await act(() => emit("access-status", access));
+  expect((await screen.findByRole("alert")).textContent).toContain("Доступ скасовано");
+  expect(screen.queryByRole("navigation")).toBeNull();
 });

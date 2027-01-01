@@ -10,6 +10,7 @@ publish.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+sa-access.workspace = true
 sa-core.workspace = true
 sa-tts.workspace = true
 sa-twitch.workspace = true

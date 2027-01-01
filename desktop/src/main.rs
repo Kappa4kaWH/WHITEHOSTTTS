@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod commands;
 mod credentials;
 mod feed;
@@ -29,6 +30,9 @@ fn main() {
         ))
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            access::access_view,
+            access::access_activate,
+            access::access_retry,
             commands::app_info,
             commands::get_settings,
             commands::save_settings,
@@ -87,7 +91,7 @@ fn main() {
             window::forward_events(handle);
             twitch::forward_status(handle);
             tts::forward(handle);
-            app.state::<AppState>().start_twitch();
+            access::start(handle);
             if !minimized {
                 window::open(handle);
             }
