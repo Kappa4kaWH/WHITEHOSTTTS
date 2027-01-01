@@ -62,7 +62,8 @@ impl Error {
             Self::AuthExpired => "Вхід у Twitch більше не діє. Увійдіть ще раз.".into(),
             Self::CodeExpired => "Час на підтвердження входу минув. Спробуйте ще раз.".into(),
             Self::MissingScope(_) => {
-                "Бракує дозволу Twitch. Вийдіть і увійдіть ще раз, щоб надати його.".into()
+                "Програма отримала нові можливості, і Twitch має дозволити їх. Увійдіть ще раз."
+                    .into()
             }
             Self::UserNotFound => "Такого користувача Twitch не знайдено.".into(),
             Self::Rejected(reason) => format!("Twitch відхилив дію: {reason}"),

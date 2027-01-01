@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
+  test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,11 +15,23 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
+      - run: npm run assets
       - run: npm test
+      - run: npm run build -w frontend
       - run: cargo fmt --all --check
-      - run: npm run build
-      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npm run assets
+      - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: installer

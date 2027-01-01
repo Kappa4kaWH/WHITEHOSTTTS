@@ -18,7 +18,10 @@ use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time::Instant};
 
 pub use auth::{SCOPES, Tokens};
 pub use error::{Error, Result};
-pub use helix::{Account, ChatMode, ChatSettings, Session, UserInfo};
+pub use helix::{
+    Account, AnnouncementColor, BlockedTerm, ChatMode, ChatSettings, Pinned, Session, Suspicion,
+    UserInfo,
+};
 pub use store::{MemoryStore, TokenStore};
 
 const VALIDATE_EVERY: Duration = Duration::from_secs(3600);

@@ -8,3 +8,4 @@ desktop/gen/
 !.env.example
 *.pfx
 *.p12
+tts/assets/

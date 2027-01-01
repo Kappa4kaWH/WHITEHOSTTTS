@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": ["frontend"],
   "scripts": {
+    "assets": "node scripts/fetch-tts.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
     "check": "npm run check -w frontend",

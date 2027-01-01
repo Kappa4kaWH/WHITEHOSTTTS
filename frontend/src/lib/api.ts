@@ -45,9 +45,19 @@ export interface StreamEvent {
   receivedAt: number;
 }
 
+export interface HeldMessage {
+  platform: ChatMessage["platform"];
+  id: string;
+  userName: string;
+  text: string;
+  reason: string;
+  receivedAt: number;
+}
+
 export interface Feed {
   messages: ChatMessage[];
   events: StreamEvent[];
+  held: HeldMessage[];
 }
 
 export interface Removal {
@@ -58,7 +68,9 @@ export interface Removal {
 export type AppEvent =
   | { type: "chat"; data: ChatMessage }
   | { type: "stream"; data: StreamEvent }
-  | { type: "removal"; data: Removal };
+  | { type: "removal"; data: Removal }
+  | { type: "held"; data: HeldMessage }
+  | { type: "held_resolved"; data: string };
 
 export interface ApiError {
   code: string;
@@ -90,6 +102,7 @@ export interface UserInfo extends Account {
   createdAt: string;
   followsSince: string | null;
   isModerator: boolean;
+  isVip: boolean;
   isBanned: boolean;
   bannedUntil: string | null;
 }
@@ -105,6 +118,52 @@ export interface ChatSettings {
 }
 
 export type ChatMode = "emote_mode" | "follower_mode" | "slow_mode" | "subscriber_mode" | "unique_chat_mode";
+
+export interface Pinned {
+  id: string;
+  author: string;
+  text: string;
+  endsAt: string | null;
+}
+
+export interface BlockedTerm {
+  id: string;
+  text: string;
+}
+
+export type AnnouncementColor = "primary" | "blue" | "green" | "orange" | "purple";
+export type Suspicion = "active_monitoring" | "restricted";
+
+export type Voice = "lada" | "mykyta" | "tetiana";
+export type Audience = "everyone" | "subscribers" | "moderators";
+
+export interface TtsSettings {
+  enabled: boolean;
+  voice: Voice;
+  speed: number;
+  volume: number;
+  device: string | null;
+  audience: Audience;
+  commandOnly: boolean;
+  readNames: boolean;
+  readEvents: boolean;
+  maxLength: number;
+  ignoredUsers: string[];
+  blockedWords: string[];
+}
+
+export interface TtsStatus {
+  enabled: boolean;
+  paused: boolean;
+  current: string | null;
+  queued: number;
+  error: ApiError | null;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+}
 
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
@@ -124,7 +183,24 @@ export const twitch = {
   signOut: () => invoke<void>("twitch_sign_out"),
   send: (text: string, replyTo?: string) => invoke<void>("twitch_send", { text, replyTo }),
   deleteMessage: (id: string) => invoke<void>("twitch_delete_message", { id }),
-  ban: (userId: string, seconds?: number) => invoke<void>("twitch_ban", { userId, seconds }),
+  ban: (userId: string, seconds?: number, reason?: string) =>
+    invoke<void>("twitch_ban", { userId, seconds, reason }),
+  clearChat: () => invoke<void>("twitch_clear_chat"),
+  warn: (userId: string, reason: string) => invoke<void>("twitch_warn", { userId, reason }),
+  setSuspicion: (userId: string, status: Suspicion | null) =>
+    invoke<void>("twitch_set_suspicion", { userId, status }),
+  setVip: (userId: string, vip: boolean) => invoke<void>("twitch_set_vip", { userId, vip }),
+  pinned: () => invoke<Pinned | null>("twitch_pinned"),
+  pin: (id: string, seconds?: number) => invoke<void>("twitch_pin", { id, seconds }),
+  unpin: (id: string) => invoke<void>("twitch_unpin", { id }),
+  announce: (text: string, color: AnnouncementColor) => invoke<void>("twitch_announce", { text, color }),
+  shoutout: (userId: string) => invoke<void>("twitch_shoutout", { userId }),
+  resolveHeld: (id: string, allow: boolean) => invoke<void>("twitch_resolve_held", { id, allow }),
+  shieldMode: () => invoke<boolean>("twitch_shield_mode"),
+  setShieldMode: (active: boolean) => invoke<void>("twitch_set_shield_mode", { active }),
+  blockedTerms: () => invoke<BlockedTerm[]>("twitch_blocked_terms"),
+  addBlockedTerm: (text: string) => invoke<void>("twitch_add_blocked_term", { text }),
+  removeBlockedTerm: (id: string) => invoke<void>("twitch_remove_blocked_term", { id }),
   unban: (userId: string) => invoke<void>("twitch_unban", { userId }),
   setModerator: (userId: string, moderator: boolean) =>
     invoke<void>("twitch_set_moderator", { userId, moderator }),
@@ -132,6 +208,16 @@ export const twitch = {
   chatSettings: () => invoke<ChatSettings>("twitch_chat_settings"),
   setChatMode: (mode: ChatMode, enabled: boolean, value?: number) =>
     invoke<ChatSettings>("twitch_set_chat_mode", { mode, enabled, value }),
+};
+
+export const tts = {
+  view: () => invoke<{ settings: TtsSettings; status: TtsStatus }>("tts_view"),
+  save: (settings: TtsSettings) => invoke<void>("tts_save", { settings }),
+  devices: () => invoke<Device[]>("tts_devices"),
+  test: (text: string) => invoke<void>("tts_test", { text }),
+  skip: () => invoke<void>("tts_skip"),
+  clear: () => invoke<void>("tts_clear"),
+  setPaused: (paused: boolean) => invoke<void>("tts_set_paused", { paused }),
 };
 
 /** Команди повертають помилку як { code, message } з готовим текстом для користувача. */

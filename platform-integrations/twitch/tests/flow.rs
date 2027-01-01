@@ -7,7 +7,8 @@ use std::{sync::Arc, time::Duration};
 use futures_util::SinkExt;
 use sa_core::bus::{AppEvent, EventBus, Subscription};
 use sa_twitch::{
-    ChatMode, Endpoints, Error, MemoryStore, SCOPES, Status, TokenStore, Tokens, Twitch,
+    AnnouncementColor, ChatMode, Endpoints, Error, MemoryStore, SCOPES, Status, Suspicion,
+    TokenStore, Tokens, Twitch,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -256,8 +257,9 @@ async fn moderation_calls_match_helix() {
     };
     strict(call("DELETE", "moderation/chat").and(query_param("message_id", "m1")), done()).await;
     strict(
-        call("POST", "moderation/bans")
-            .and(body_partial_json(json!({ "data": { "user_id": "1", "duration": 600 } }))),
+        call("POST", "moderation/bans").and(body_partial_json(
+            json!({ "data": { "user_id": "1", "duration": 600, "reason": "спам" } }),
+        )),
         ok(json!({})),
     )
     .await;
@@ -273,9 +275,61 @@ async fn moderation_calls_match_helix() {
     )
     .await;
 
+    for (verb, at, key, value) in [
+        ("PUT", "chat/pins", "duration_seconds", "300"),
+        ("DELETE", "chat/pins", "message_id", "m1"),
+        ("POST", "channels/vips", "user_id", "1"),
+        ("DELETE", "channels/vips", "user_id", "1"),
+        ("DELETE", "moderation/suspicious_users", "user_id", "1"),
+        ("DELETE", "moderation/blocked_terms", "id", "t1"),
+    ] {
+        strict(call(verb, at).and(query_param(key, value)), done()).await;
+    }
+    for (verb, at, body) in [
+        ("POST", "moderation/warnings", json!({ "data": { "user_id": "1", "reason": "правила" } })),
+        ("POST", "moderation/suspicious_users", json!({ "user_id": "1", "status": "RESTRICTED" })),
+        ("POST", "chat/announcements", json!({ "message": "Увага", "color": "green" })),
+        ("PUT", "moderation/shield_mode", json!({ "is_active": true })),
+        ("POST", "moderation/blocked_terms", json!({ "text": "спам" })),
+    ] {
+        strict(call(verb, at).and(body_partial_json(body)), done()).await;
+    }
+    strict(
+        Mock::given(path("/helix/moderation/automod/message"))
+            .and(body_partial_json(json!({ "user_id": "7", "msg_id": "h1", "action": "DENY" }))),
+        done(),
+    )
+    .await;
+    strict(
+        Mock::given(path("/helix/chat/shoutouts"))
+            .and(query_param("from_broadcaster_id", "7"))
+            .and(query_param("to_broadcaster_id", "1")),
+        done(),
+    )
+    .await;
+    let pin = json!({ "data": [{ "message_id": "m1", "sender_user_name": "Оля", "ends_at": null,
+        "message": { "text": "Правила" } }] });
+    strict(call("GET", "chat/pins"), ok(pin)).await;
+
     let session = rig.twitch.session().unwrap();
+    session.pin("m1", Some(300)).await.unwrap();
+    let pinned = session.pinned().await.unwrap().unwrap();
+    assert_eq!((pinned.text.as_str(), pinned.ends_at), ("Правила", None));
+    session.unpin("m1").await.unwrap();
+    session.set_vip("1", true).await.unwrap();
+    session.set_vip("1", false).await.unwrap();
+    session.warn("1", "правила").await.unwrap();
+    assert!(session.warn("1", " ").await.is_err());
+    session.set_suspicion("1", Some(Suspicion::Restricted)).await.unwrap();
+    session.set_suspicion("1", None).await.unwrap();
+    session.announce("Увага", AnnouncementColor::Green).await.unwrap();
+    session.shoutout("1").await.unwrap();
+    session.resolve_held("h1", false).await.unwrap();
+    session.set_shield_mode(true).await.unwrap();
+    session.add_blocked_term("спам").await.unwrap();
+    session.remove_blocked_term("t1").await.unwrap();
     session.delete_message("m1").await.unwrap();
-    session.ban("1", Some(600)).await.unwrap();
+    session.ban("1", Some(600), Some("спам")).await.unwrap();
     session.unban("1").await.unwrap();
     session.set_moderator("1", true).await.unwrap();
     session.set_moderator("1", false).await.unwrap();

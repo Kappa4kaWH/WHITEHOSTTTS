@@ -1,0 +1,23 @@
+[package]
+name = "sa-tts"
+description = "Озвучування WHITEHOST TTS: правила, нормалізація тексту, синтез, черга відтворення"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sa-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+unicode-normalization = "0.1"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+
+[lints]
+workspace = true

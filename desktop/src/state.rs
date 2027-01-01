@@ -1,13 +1,15 @@
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
-use std::time::Instant;
+use std::{path::PathBuf, time::Instant};
 
 use sa_core::{Result, bus::EventBus, metrics::Meter, settings::Settings, storage::Storage};
+use sa_tts::Tts;
 use sa_twitch::{Endpoints, Twitch};
 use serde::{Deserialize, Serialize};
 
 use crate::{credentials, feed::Feed};
 
 const TWITCH_KEY: &str = "twitch";
+const TTS_KEY: &str = "tts";
 
 /// Client ID застосунку Twitch. Це відкритий ідентифікатор, не секрет.
 pub const BUILT_IN_CLIENT_ID: Option<&str> = Some("hrbfap1tqa7zm92t2e513jk8zkmphn");
@@ -30,6 +32,7 @@ pub struct AppState {
     pub feed: Feed,
     pub started: Instant,
     pub twitch: Twitch,
+    pub tts: Tts,
     storage: Storage,
     settings: RwLock<Settings>,
     twitch_config: RwLock<TwitchConfig>,
@@ -40,10 +43,15 @@ impl AppState {
     pub fn new(
         storage: Storage,
         settings: Settings,
+        tts_assets: PathBuf,
     ) -> std::result::Result<Self, Box<dyn std::error::Error>> {
         let bus = EventBus::default();
         let config: TwitchConfig = storage
             .get(TWITCH_KEY)?
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        let tts: sa_tts::Settings = storage
+            .get(TTS_KEY)?
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default();
         let client_id = BUILT_IN_CLIENT_ID.map_or(config.client_id.clone(), str::to_owned);
@@ -57,6 +65,7 @@ impl AppState {
         Ok(Self {
             bus,
             twitch,
+            tts: Tts::start(tts_assets, tts)?,
             feed: Feed::default(),
             started: Instant::now(),
             storage,
@@ -94,6 +103,13 @@ impl AppState {
         let mut current = self.twitch_config.write().unwrap_or_else(PoisonError::into_inner);
         self.storage.set(TWITCH_KEY, &serde_json::to_string(&new)?)?;
         *current = new;
+        Ok(())
+    }
+
+    pub fn save_tts(&self, settings: sa_tts::Settings) -> Result<()> {
+        let settings = settings.sanitized();
+        self.storage.set(TTS_KEY, &serde_json::to_string(&settings)?)?;
+        self.tts.configure(settings);
         Ok(())
     }
 

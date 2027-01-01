@@ -129,6 +129,8 @@ async fn subscribe(session: &Session, session_id: &str) -> Result<Vec<&'static s
         ("channel.chat.clear_user_messages", "1", &chat),
         ("channel.chat.clear", "1", &chat),
         ("channel.follow", "2", &follow),
+        ("automod.message.hold", "2", &follow),
+        ("automod.message.update", "2", &follow),
     ];
     let results = join_all(list.iter().map(|(kind, version, condition)| {
         session.subscribe(session_id, kind, version, (*condition).clone())

@@ -1,6 +1,9 @@
 //! Команди Twitch для вікна.
 
-use sa_twitch::{ChatMode, ChatSettings, Error, Result, Status, UserInfo};
+use sa_twitch::{
+    AnnouncementColor, BlockedTerm, ChatMode, ChatSettings, Error, Pinned, Result, Status,
+    Suspicion, UserInfo,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -117,8 +120,13 @@ pub async fn twitch_delete_message(state: App<'_>, id: String) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn twitch_ban(state: App<'_>, user_id: String, seconds: Option<u32>) -> Result<()> {
-    state.twitch.session()?.ban(&user_id, seconds).await
+pub async fn twitch_ban(
+    state: App<'_>,
+    user_id: String,
+    seconds: Option<u32>,
+    reason: Option<String>,
+) -> Result<()> {
+    state.twitch.session()?.ban(&user_id, seconds, reason.as_deref()).await
 }
 
 #[tauri::command]
@@ -149,4 +157,83 @@ pub async fn twitch_set_chat_mode(
     value: Option<u32>,
 ) -> Result<ChatSettings> {
     state.twitch.session()?.set_chat_mode(mode, enabled, value).await
+}
+
+#[tauri::command]
+pub async fn twitch_clear_chat(state: App<'_>) -> Result<()> {
+    state.twitch.session()?.clear_chat().await
+}
+
+#[tauri::command]
+pub async fn twitch_warn(state: App<'_>, user_id: String, reason: String) -> Result<()> {
+    state.twitch.session()?.warn(&user_id, &reason).await
+}
+
+#[tauri::command]
+pub async fn twitch_set_suspicion(
+    state: App<'_>,
+    user_id: String,
+    status: Option<Suspicion>,
+) -> Result<()> {
+    state.twitch.session()?.set_suspicion(&user_id, status).await
+}
+
+#[tauri::command]
+pub async fn twitch_set_vip(state: App<'_>, user_id: String, vip: bool) -> Result<()> {
+    state.twitch.session()?.set_vip(&user_id, vip).await
+}
+
+#[tauri::command]
+pub async fn twitch_pinned(state: App<'_>) -> Result<Option<Pinned>> {
+    state.twitch.session()?.pinned().await
+}
+
+#[tauri::command]
+pub async fn twitch_pin(state: App<'_>, id: String, seconds: Option<u32>) -> Result<()> {
+    state.twitch.session()?.pin(&id, seconds).await
+}
+
+#[tauri::command]
+pub async fn twitch_unpin(state: App<'_>, id: String) -> Result<()> {
+    state.twitch.session()?.unpin(&id).await
+}
+
+#[tauri::command]
+pub async fn twitch_announce(state: App<'_>, text: String, color: AnnouncementColor) -> Result<()> {
+    state.twitch.session()?.announce(&text, color).await
+}
+
+#[tauri::command]
+pub async fn twitch_shoutout(state: App<'_>, user_id: String) -> Result<()> {
+    state.twitch.session()?.shoutout(&user_id).await
+}
+
+#[tauri::command]
+pub async fn twitch_resolve_held(state: App<'_>, id: String, allow: bool) -> Result<()> {
+    state.twitch.session()?.resolve_held(&id, allow).await
+}
+
+#[tauri::command]
+pub async fn twitch_shield_mode(state: App<'_>) -> Result<bool> {
+    state.twitch.session()?.shield_mode().await
+}
+
+#[tauri::command]
+pub async fn twitch_set_shield_mode(state: App<'_>, active: bool) -> Result<()> {
+    state.twitch.session()?.set_shield_mode(active).await
+}
+
+#[tauri::command]
+pub async fn twitch_blocked_terms(state: App<'_>) -> Result<Vec<BlockedTerm>> {
+    state.twitch.session()?.blocked_terms().await
+}
+
+#[tauri::command]
+pub async fn twitch_add_blocked_term(state: App<'_>, text: String) -> Result<()> {
+    state.twitch.session()?.add_blocked_term(&text).await
+}
+
+#[tauri::command]
+pub async fn twitch_remove_blocked_term(state: App<'_>, id: String) -> Result<()> {
+    state.twitch.session()?.remove_blocked_term(&id).await
 }

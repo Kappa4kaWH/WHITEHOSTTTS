@@ -8,6 +8,8 @@ interface Live {
   view?: TwitchView;
   error?: string;
   refresh: () => Promise<void>;
+  /** Прибирає затримане повідомлення одразу після рішення. */
+  resolved: (id: string) => void;
 }
 
 const LiveContext = createContext<Live | null>(null);
@@ -19,7 +21,7 @@ export function useLive(): Live {
 }
 
 export function LiveProvider({ children }: { children: ReactNode }) {
-  const [feed, setFeed] = useState<Feed>({ messages: [], events: [] });
+  const [feed, setFeed] = useState<Feed>({ messages: [], events: [], held: [] });
   const [view, setView] = useState<TwitchView>();
   const [error, setError] = useState<string>();
 
@@ -60,6 +62,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  const live = useMemo(() => ({ feed, view, error, refresh }), [feed, view, error, refresh]);
+  const resolved = useCallback(
+    (id: string) => setFeed((f) => applyEvent(f, { type: "held_resolved", data: id })), [],
+  );
+  const live = useMemo(
+    () => ({ feed, view, error, refresh, resolved }), [feed, view, error, refresh, resolved],
+  );
   return <LiveContext value={live}>{children}</LiveContext>;
 }

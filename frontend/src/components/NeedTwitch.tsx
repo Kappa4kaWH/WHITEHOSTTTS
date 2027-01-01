@@ -9,7 +9,10 @@ export function NeedTwitch() {
   const { view } = useLive();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-panel px-4 py-3">
-      <p>Twitch: {describeStatus(view?.status).text.toLowerCase()}</p>
+      <p>
+        Twitch: {describeStatus(view?.status).text.toLowerCase()}.{" "}
+        <span className="text-muted">Чат, події та модерація запрацюють після підключення.</span>
+      </p>
       <Button onClick={() => navigate("integrations")}>До підключення</Button>
     </div>
   );

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::model::{ChatMessage, ChatRemoval, StreamEvent};
+use crate::model::{ChatMessage, ChatRemoval, HeldMessage, StreamEvent};
 
 const CAPACITY: usize = 1024;
 
@@ -17,6 +17,9 @@ pub enum AppEvent {
     Chat(Arc<ChatMessage>),
     Stream(Arc<StreamEvent>),
     Removal(Arc<ChatRemoval>),
+    Held(Arc<HeldMessage>),
+    /// Рішення щодо затриманого повідомлення вже ухвалено. Містить його ID.
+    HeldResolved(String),
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +85,7 @@ mod tests {
                 is_subscriber: false,
             },
             text: "Привіт".into(),
+            speech: "Привіт".into(),
             reply_to: None,
             received_at: 0,
         }))

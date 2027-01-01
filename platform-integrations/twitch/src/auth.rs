@@ -17,6 +17,14 @@ pub const SCOPES: &[&str] = &[
     "moderator:manage:banned_users",
     "moderator:manage:chat_settings",
     "channel:manage:moderators",
+    "channel:manage:vips",
+    "moderator:manage:announcements",
+    "moderator:manage:automod",
+    "moderator:manage:blocked_terms",
+    "moderator:manage:shield_mode",
+    "moderator:manage:shoutouts",
+    "moderator:manage:suspicious_users",
+    "moderator:manage:warnings",
 ];
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

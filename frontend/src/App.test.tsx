@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import App from "./App";
-import type { AppEvent, ChatMessage, Feed, Settings, StreamEvent, TwitchStatus } from "./lib/api";
+import type { TtsSettings, AppEvent, ChatMessage, Feed, Settings, StreamEvent, TwitchStatus } from "./lib/api";
 import { MAX_MESSAGES, applyEvent, mergeFeed } from "./lib/feed";
 import { describeEvent, duration, megabytes, percent } from "./lib/format";
 import { pages } from "./pages/registry";
@@ -26,13 +26,18 @@ const streamEvent = (kind: StreamEvent["kind"], amount: number | null = null): S
   platform: "twitch", id: `e-${amount}`, kind, userName: "Оля", amount, currency: null, message: null, receivedAt: 0,
 });
 
+const speech: TtsSettings = {
+  enabled: true, voice: "tetiana", speed: 1, volume: 0.8, device: null, audience: "everyone", commandOnly: false,
+  readNames: true, readEvents: true, maxLength: 200, ignoredUsers: ["nightbot"], blockedWords: [],
+};
+
 const called = (cmd: string) => calls.filter(([c]) => c === cmd).map(([, args]) => args);
 
 beforeEach(() => {
   stored = { autostart: false, closeToTray: true, startMinimized: false };
   failSave = false;
   status = connected;
-  history = { messages: [message("m1", "Ігор", "Привіт"), message("m2", "Kanal", "Вітаю", true)], events: [] };
+  history = { messages: [message("m1", "Ігор", "Привіт"), message("m2", "Kanal", "Вітаю", true)], events: [], held: [] };
   calls = [];
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   mockIPC((cmd, args) => {
@@ -56,8 +61,17 @@ beforeEach(() => {
       case "twitch_user_info":
         return {
           id: "u9", login: "ihor", name: "Ihor", createdAt: "2020-01-02T00:00:00Z", followsSince: null,
-          isModerator: false, isBanned: false, bannedUntil: null,
+          isModerator: false, isVip: false, isBanned: false, bannedUntil: null,
         };
+      case "twitch_pinned": return called("twitch_pin").length ? { id: "m1", author: "Ігор", text: "Правила чату", endsAt: null } : null;
+      case "twitch_shield_mode": return false;
+      case "twitch_blocked_terms": return [{ id: "t1", text: "спам" }];
+      case "tts_view":
+        return { settings: speech, status: { enabled: true, paused: false, current: null, queued: 0, error: null } };
+      case "tts_devices": return [{ id: "wasapi:1", name: "Навушники" }];
+      case "tts_save": case "tts_test": case "tts_skip": case "tts_set_paused": case "twitch_pin": case "twitch_unpin":
+      case "twitch_warn": case "twitch_set_vip": case "twitch_resolve_held": case "twitch_announce": case "twitch_clear_chat":
+        return null;
       case "twitch_ban": case "twitch_send": case "twitch_delete_message": case "twitch_sign_in":
       case "twitch_open_activation": case "twitch_cancel_sign_in":
         return null;
@@ -173,6 +187,7 @@ test("Channel Control вмикає режим і знаходить корист
   open("Channel Control");
   fireEvent.click(await screen.findByRole("switch", { name: /Повільний режим/ }));
   await expect.poll(() => called("twitch_set_chat_mode")).toEqual([{ mode: "slow_mode", enabled: true, value: 30 }]);
+  expect(screen.getByText("спам")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Логін користувача"), { target: { value: "ihor" } });
   open("Знайти");
   expect(await screen.findByText("Не стежить за каналом")).toBeTruthy();
@@ -181,8 +196,8 @@ test("Channel Control вмикає режим і знаходить корист
 test("стрічка не дублює повідомлення та має межу", () => {
   const first = message("0", "Оля", "раз");
   const chat = (data: ChatMessage): AppEvent => ({ type: "chat", data });
-  expect(mergeFeed({ messages: [first], events: [] }, [chat(first)]).messages).toHaveLength(1);
-  let feed: Feed = { messages: [], events: [] };
+  expect(mergeFeed({ messages: [first], events: [], held: [] }, [chat(first)]).messages).toHaveLength(1);
+  let feed: Feed = { messages: [], events: [], held: [] };
   for (let i = 0; i <= MAX_MESSAGES; i++) feed = applyEvent(feed, chat({ ...first, id: String(i) }));
   expect(feed.messages).toHaveLength(MAX_MESSAGES);
   expect(feed.messages[0]?.id).toBe("1");
@@ -193,4 +208,75 @@ test("події мають правильні відмінки", () => {
   expect(describeEvent(streamEvent("gift_subscription", 3)).what).toBe("дарує 3 підписки");
   expect(describeEvent(streamEvent("bits", 100)).what).toBe("надсилає 100 бітів");
   expect(describeEvent(streamEvent("raid", 21)).what).toContain("21 глядач");
+});
+
+test("повідомлення можна закріпити й відкріпити", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  await screen.findByText(/Привіт/);
+  fireEvent.click(screen.getAllByRole("button", { name: "Закріпити" })[0]!);
+  open("5 хвилин");
+  expect(await screen.findByText(/Правила чату/)).toBeTruthy();
+  expect(called("twitch_pin")).toEqual([{ id: "m1", seconds: 300 }]);
+  open("Відкріпити");
+  await expect.poll(() => called("twitch_unpin")).toEqual([{ id: "m1" }]);
+});
+
+test("картка користувача відкривається з чату, попередження потребує причини", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  fireEvent.click(await screen.findByRole("button", { name: "Ігор" }));
+  const warn = await screen.findByRole<HTMLButtonElement>("button", { name: "Попередити" });
+  expect(warn.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Причина"), { target: { value: "Без спаму" } });
+  fireEvent.click(warn);
+  expect(await screen.findByText("Попередження надіслано")).toBeTruthy();
+  expect(called("twitch_warn")).toEqual([{ userId: "u9", reason: "Без спаму" }]);
+  open("1 год");
+  await expect.poll(() => called("twitch_ban")).toEqual([{ userId: "u9", seconds: 3600, reason: "Без спаму" }]);
+});
+
+test("затримане повідомлення зникає після рішення", async () => {
+  history.held = [{ platform: "twitch", id: "h1", userName: "Гість", text: "сумнівне", reason: "automod", receivedAt: 0 }];
+  render(<App />);
+  open("Multi-Platform Chat");
+  fireEvent.click(await screen.findByRole("button", { name: "Відхилити" }));
+  await expect.poll(() => called("twitch_resolve_held")).toEqual([{ id: "h1", allow: false }]);
+  await expect.poll(() => screen.queryByText(/сумнівне/)).toBeNull();
+});
+
+test("оголошення надсилається окремою командою", async () => {
+  render(<App />);
+  open("Multi-Platform Chat");
+  await screen.findByText(/Привіт/);
+  open("Оголошення");
+  fireEvent.change(screen.getByLabelText("Повідомлення в чат"), { target: { value: "Старт!" } });
+  open("Надіслати");
+  await expect.poll(() => called("twitch_announce")).toEqual([{ text: "Старт!", color: "primary" }]);
+  expect(called("twitch_send")).toHaveLength(0);
+});
+
+test("налаштування озвучування зберігаються разом, пробна фраза звучить", async () => {
+  render(<App />);
+  open("Chat TTS");
+  fireEvent.click(await screen.findByLabelText("Микита"));
+  fireEvent.click(screen.getByRole("switch", { name: /Називати автора/ }));
+  open("Audio Settings");
+  fireEvent.change(await screen.findByLabelText("Пристрій"), { target: { value: "wasapi:1" } });
+  await expect.poll(() => called("tts_save")).toEqual([
+    { settings: { ...speech, voice: "mykyta", readNames: false, device: "wasapi:1" } },
+  ]);
+  open("Прослухати");
+  await expect.poll(() => called("tts_test")).toHaveLength(1);
+});
+
+test("помилка озвучування видима", async () => {
+  render(<App />);
+  open("Chat TTS");
+  await screen.findByText("Озвучування увімкнено");
+  await act(() => emit("tts-status", {
+    enabled: true, paused: false, current: null, queued: 2, error: { code: "no_device", message: "Пристрій недоступний" },
+  }));
+  expect(screen.getByRole("alert").textContent).toContain("Пристрій недоступний");
+  expect(screen.getByText("У черзі: 2")).toBeTruthy();
 });

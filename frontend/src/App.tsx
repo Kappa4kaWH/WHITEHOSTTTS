@@ -1,17 +1,19 @@
 import { useState, type ComponentType } from "react";
 import { LiveProvider } from "./lib/live";
 import { NavigationContext } from "./lib/navigation";
+import { SpeechProvider } from "./lib/speech";
+import { Audio } from "./pages/Audio";
 import { Chat } from "./pages/Chat";
 import { Control } from "./pages/Control";
 import { Dashboard } from "./pages/Dashboard";
 import { Events } from "./pages/Events";
 import { Integrations } from "./pages/Integrations";
-import { Planned } from "./pages/Planned";
+import { Speech } from "./pages/Speech";
 import { SettingsPage } from "./pages/SettingsPage";
 import { pages, type PageId } from "./pages/registry";
 
-const content: Partial<Record<PageId, ComponentType>> = {
-  dashboard: Dashboard, chat: Chat, events: Events, control: Control,
+const content: Record<PageId, ComponentType> = {
+  dashboard: Dashboard, chat: Chat, tts: Speech, audio: Audio, events: Events, control: Control,
   integrations: Integrations, settings: SettingsPage,
 };
 
@@ -22,6 +24,7 @@ export default function App() {
 
   return (
     <LiveProvider>
+      <SpeechProvider>
       <NavigationContext value={setCurrent}>
         <div className="flex h-full">
           <nav aria-label="Розділи" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-panel p-3 max-[900px]:w-16">
@@ -48,11 +51,12 @@ export default function App() {
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-8 max-[900px]:p-5">
             <h1 className="mb-6 text-xl font-semibold">{page.title}</h1>
             <div className="min-h-0 flex-1">
-              {Content ? <Content /> : page.planned && <Planned page={{ ...page, planned: page.planned }} />}
+              <Content />
             </div>
           </main>
         </div>
       </NavigationContext>
+      </SpeechProvider>
     </LiveProvider>
   );
 }

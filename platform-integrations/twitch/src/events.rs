@@ -8,7 +8,8 @@ use std::{
 use sa_core::{
     bus::AppEvent,
     model::{
-        Author, ChatMessage, ChatRemoval, Platform, Removed, StreamEvent, StreamEventKind as Kind,
+        Author, ChatMessage, ChatRemoval, HeldMessage, Platform, Removed, StreamEvent,
+        StreamEventKind as Kind,
     },
 };
 use serde::Deserialize;
@@ -19,6 +20,32 @@ use crate::{Error, Result};
 #[derive(Deserialize)]
 struct Text {
     text: String,
+    #[serde(default)]
+    fragments: Vec<Fragment>,
+}
+
+#[derive(Deserialize)]
+struct Fragment {
+    #[serde(rename = "type")]
+    kind: String,
+    text: String,
+}
+
+impl Text {
+    /// Емоції та гіфки не читаємо. У відповіді Twitch сам додає на початок «@кому».
+    fn speech(&self, is_reply: bool) -> String {
+        if self.fragments.is_empty() {
+            return self.text.clone();
+        }
+        let addressee = is_reply && self.fragments[0].kind == "mention";
+        self.fragments[usize::from(addressee)..]
+            .iter()
+            .filter(|f| matches!(f.kind.as_str(), "text" | "mention"))
+            .map(|f| f.text.trim_start_matches('@'))
+            .collect::<String>()
+            .trim()
+            .to_owned()
+    }
 }
 
 #[derive(Deserialize)]
@@ -99,6 +126,19 @@ struct UserClear {
     target_user_id: String,
 }
 
+#[derive(Deserialize)]
+struct Hold {
+    message_id: String,
+    user_name: String,
+    message: Text,
+    reason: String,
+}
+
+#[derive(Deserialize)]
+struct HoldUpdate {
+    message_id: String,
+}
+
 pub(crate) fn convert(kind: &str, event: Value) -> Result<Vec<AppEvent>> {
     Ok(match kind {
         "channel.chat.message" => chat(read(event)?),
@@ -114,6 +154,20 @@ pub(crate) fn convert(kind: &str, event: Value) -> Result<Vec<AppEvent>> {
             vec![removal(Removed::User(read::<UserClear>(event)?.target_user_id))]
         }
         "channel.chat.clear" => vec![removal(Removed::All)],
+        "automod.message.hold" => {
+            let hold: Hold = read(event)?;
+            vec![AppEvent::Held(Arc::new(HeldMessage {
+                platform: Platform::Twitch,
+                id: hold.message_id,
+                user_name: hold.user_name,
+                text: hold.message.text,
+                reason: hold.reason,
+                received_at: now(),
+            }))]
+        }
+        "automod.message.update" => {
+            vec![AppEvent::HeldResolved(read::<HoldUpdate>(event)?.message_id)]
+        }
         other => {
             tracing::debug!(kind = other, "ignored twitch event");
             vec![]
@@ -134,6 +188,7 @@ fn chat(m: Chat) -> Vec<AppEvent> {
             is_subscriber: badge("subscriber") || badge("founder"),
         },
         id: m.message_id.clone(),
+        speech: m.message.speech(m.reply.is_some()),
         text: m.message.text.clone(),
         reply_to: m.reply.map(|r| r.parent_user_name),
         received_at: now(),
@@ -251,6 +306,38 @@ mod tests {
         let [AppEvent::Chat(m)] = events.as_slice() else { panic!("{events:?}") };
         assert_eq!((m.text.as_str(), m.author.login.as_str()), ("Слава Україні", "viewer32"));
         assert!(m.author.is_moderator && m.author.is_subscriber && !m.author.is_owner);
+    }
+
+    #[test]
+    fn speech_skips_emotes_and_the_addressee() {
+        let part = |kind: &str, text: &str| json!({ "type": kind, "text": text });
+        let fragments = json!([
+            part("mention", "@Оля"),
+            part("text", " привіт "),
+            part("emote", "Kappa"),
+            part("text", " і "),
+            part("mention", "@Ігор")
+        ]);
+        let event = message(
+            json!({ "message": { "text": "@Оля привіт Kappa і @Ігор", "fragments": fragments },
+            "reply": { "parent_user_name": "Оля" } }),
+        );
+        let events = convert("channel.chat.message", event).unwrap();
+        let [AppEvent::Chat(m)] = events.as_slice() else { panic!("{events:?}") };
+        assert_eq!(m.speech, "привіт  і Ігор");
+    }
+
+    #[test]
+    fn held_message_appears_and_is_resolved() {
+        let hold = json!({ "message_id": "h1", "user_id": "1", "user_name": "Глядач", "reason": "automod",
+            "message": { "text": "погане", "fragments": [] }, "automod": { "category": "aggression", "level": 1 } });
+        let events = convert("automod.message.hold", hold).unwrap();
+        assert!(
+            matches!(events.as_slice(), [AppEvent::Held(m)] if m.id == "h1" && m.text == "погане")
+        );
+        let done = json!({ "message_id": "h1", "status": "approved" });
+        let events = convert("automod.message.update", done).unwrap();
+        assert!(matches!(events.as_slice(), [AppEvent::HeldResolved(id)] if id == "h1"));
     }
 
     #[test]

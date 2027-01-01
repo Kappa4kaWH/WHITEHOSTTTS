@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 sa-core.workspace = true
+sa-tts.workspace = true
 sa-twitch.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -31,6 +31,7 @@ pub struct UserInfo {
     pub created_at: String,
     pub follows_since: Option<String>,
     pub is_moderator: bool,
+    pub is_vip: bool,
     pub is_banned: bool,
     /// Порожньо для вічного блокування.
     pub banned_until: Option<String>,
@@ -56,6 +57,42 @@ pub enum ChatMode {
     SlowMode,
     SubscriberMode,
     UniqueChatMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pinned {
+    pub id: String,
+    pub author: String,
+    pub text: String,
+    /// Порожньо, коли закріплено до кінця стріму.
+    pub ends_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlockedTerm {
+    pub id: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnouncementColor {
+    Primary,
+    Blue,
+    Green,
+    Orange,
+    Purple,
+}
+
+/// Позначка підозрілого користувача.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all(serialize = "SCREAMING_SNAKE_CASE", deserialize = "snake_case"))]
+pub enum Suspicion {
+    /// Модератори бачать позначку біля повідомлень.
+    ActiveMonitoring,
+    /// Повідомлення бачать лише модератори.
+    Restricted,
 }
 
 pub struct Session {
@@ -226,9 +263,150 @@ impl Session {
         self.call(Method::DELETE, "moderation/chat", &query, None).await.map(drop)
     }
 
+    pub async fn clear_chat(&self) -> Result<()> {
+        self.call(Method::DELETE, "moderation/chat", &self.moderation(), None).await.map(drop)
+    }
+
+    /// Користувач не зможе писати, доки не підтвердить, що прочитав попередження.
+    pub async fn warn(&self, user_id: &str, reason: &str) -> Result<()> {
+        let reason = reason.trim();
+        if reason.is_empty() {
+            return Err(Error::Rejected("потрібна причина попередження".into()));
+        }
+        let body = json!({ "data": { "user_id": user_id, "reason": shorten(reason) } });
+        let query = self.moderation();
+        self.call(Method::POST, "moderation/warnings", &query, Some(body)).await.map(drop)
+    }
+
+    /// `None` знімає позначку.
+    pub async fn set_suspicion(&self, user_id: &str, status: Option<Suspicion>) -> Result<()> {
+        let [a, b] = self.moderation();
+        let path = "moderation/suspicious_users";
+        match status {
+            Some(status) => {
+                let body = json!({ "user_id": user_id, "status": status });
+                self.call(Method::POST, path, &[a, b], Some(body)).await.map(drop)
+            }
+            None => {
+                let query = [a, b, ("user_id", user_id)];
+                self.call(Method::DELETE, path, &query, None).await.map(drop)
+            }
+        }
+    }
+
+    pub async fn set_vip(&self, user_id: &str, vip: bool) -> Result<()> {
+        let method = if vip { Method::POST } else { Method::DELETE };
+        let query = [("broadcaster_id", self.account.id.as_str()), ("user_id", user_id)];
+        self.call(method, "channels/vips", &query, None).await.map(drop)
+    }
+
+    pub async fn pinned(&self) -> Result<Option<Pinned>> {
+        let answer = self.call(Method::GET, "chat/pins", &self.moderation(), None).await?;
+        let pin = &answer["data"][0];
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        Ok(pin["message_id"].as_str().map(|id| Pinned {
+            id: id.to_owned(),
+            author: text(&pin["sender_user_name"]),
+            text: text(&pin["message"]["text"]),
+            ends_at: pin["ends_at"].as_str().filter(|s| !s.is_empty()).map(str::to_owned),
+        }))
+    }
+
+    /// Без `seconds` закріплює до кінця стріму. Попереднє закріплене повідомлення замінюється.
+    pub async fn pin(&self, message_id: &str, seconds: Option<u32>) -> Result<()> {
+        let [a, b] = self.moderation();
+        let duration = seconds.map(|s| s.clamp(30, 1800).to_string());
+        let mut query = vec![a, b, ("message_id", message_id)];
+        if let Some(duration) = &duration {
+            query.push(("duration_seconds", duration));
+        }
+        self.call(Method::PUT, "chat/pins", &query, None).await.map(drop)
+    }
+
+    pub async fn unpin(&self, message_id: &str) -> Result<()> {
+        let [a, b] = self.moderation();
+        let query = [a, b, ("message_id", message_id)];
+        self.call(Method::DELETE, "chat/pins", &query, None).await.map(drop)
+    }
+
+    pub async fn announce(&self, text: &str, color: AnnouncementColor) -> Result<()> {
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > MAX_MESSAGE_CHARS {
+            return Err(Error::Rejected(format!("потрібно від 1 до {MAX_MESSAGE_CHARS} символів")));
+        }
+        let body = json!({ "message": text, "color": color });
+        let query = self.moderation();
+        self.call(Method::POST, "chat/announcements", &query, Some(body)).await.map(drop)
+    }
+
+    pub async fn shoutout(&self, user_id: &str) -> Result<()> {
+        let id = self.account.id.as_str();
+        let query =
+            [("from_broadcaster_id", id), ("to_broadcaster_id", user_id), ("moderator_id", id)];
+        self.call(Method::POST, "chat/shoutouts", &query, None).await.map(drop)
+    }
+
+    pub async fn resolve_held(&self, message_id: &str, allow: bool) -> Result<()> {
+        let action = if allow { "ALLOW" } else { "DENY" };
+        let body = json!({ "user_id": self.account.id, "msg_id": message_id, "action": action });
+        self.call(Method::POST, "moderation/automod/message", &[], Some(body)).await.map(drop)
+    }
+
+    pub async fn shield_mode(&self) -> Result<bool> {
+        let path = "moderation/shield_mode";
+        let answer = self.call(Method::GET, path, &self.moderation(), None).await?;
+        Ok(answer["data"][0]["is_active"].as_bool().unwrap_or_default())
+    }
+
+    pub async fn set_shield_mode(&self, active: bool) -> Result<()> {
+        let body = json!({ "is_active": active });
+        let query = self.moderation();
+        self.call(Method::PUT, "moderation/shield_mode", &query, Some(body)).await.map(drop)
+    }
+
+    pub async fn blocked_terms(&self) -> Result<Vec<BlockedTerm>> {
+        let [a, b] = self.moderation();
+        let mut terms = vec![];
+        let mut after = String::new();
+        loop {
+            let mut query = vec![a, b, ("first", "100")];
+            if !after.is_empty() {
+                query.push(("after", &after));
+            }
+            let mut answer =
+                self.call(Method::GET, "moderation/blocked_terms", &query, None).await?;
+            terms.extend(parse::<Vec<BlockedTerm>>(answer["data"].take())?);
+            let next = answer["pagination"]["cursor"].as_str().unwrap_or_default().to_owned();
+            if next.is_empty() || next == after {
+                return Ok(terms);
+            }
+            after = next;
+        }
+    }
+
+    pub async fn add_blocked_term(&self, text: &str) -> Result<()> {
+        let body = json!({ "text": text.trim() });
+        let query = self.moderation();
+        self.call(Method::POST, "moderation/blocked_terms", &query, Some(body)).await.map(drop)
+    }
+
+    pub async fn remove_blocked_term(&self, id: &str) -> Result<()> {
+        let [a, b] = self.moderation();
+        let query = [a, b, ("id", id)];
+        self.call(Method::DELETE, "moderation/blocked_terms", &query, None).await.map(drop)
+    }
+
     /// Без `seconds` блокує назавжди.
-    pub async fn ban(&self, user_id: &str, seconds: Option<u32>) -> Result<()> {
+    pub async fn ban(
+        &self,
+        user_id: &str,
+        seconds: Option<u32>,
+        reason: Option<&str>,
+    ) -> Result<()> {
         let mut data = json!({ "user_id": user_id });
+        if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
+            data["reason"] = shorten(reason).into();
+        }
         if let Some(seconds) = seconds {
             data["duration"] = seconds.clamp(1, MAX_TIMEOUT_SECONDS).into();
         }
@@ -289,10 +467,11 @@ impl Session {
             return Err(Error::UserNotFound);
         }
         let query = [("broadcaster_id", self.account.id.as_str()), ("user_id", id.as_str())];
-        let (follow, moderator, ban) = tokio::try_join!(
+        let (follow, moderator, ban, vip) = tokio::try_join!(
             self.call(Method::GET, "channels/followers", &query, None),
             self.call(Method::GET, "moderation/moderators", &query, None),
             self.call(Method::GET, "moderation/banned", &query, None),
+            self.call(Method::GET, "channels/vips", &query, None),
         )?;
         let ban = &ban["data"][0];
         Ok(UserInfo {
@@ -300,10 +479,16 @@ impl Session {
             created_at: text("created_at"),
             follows_since: follow["data"][0]["followed_at"].as_str().map(str::to_owned),
             is_moderator: !moderator["data"][0].is_null(),
+            is_vip: !vip["data"][0].is_null(),
             is_banned: !ban.is_null(),
             banned_until: ban["expires_at"].as_str().filter(|s| !s.is_empty()).map(str::to_owned),
         })
     }
+}
+
+/// Twitch приймає причину до 500 символів.
+fn shorten(reason: &str) -> String {
+    reason.chars().take(MAX_MESSAGE_CHARS).collect()
 }
 
 fn first<T: serde::de::DeserializeOwned>(mut answer: Value) -> Result<T> {

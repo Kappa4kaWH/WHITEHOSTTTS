@@ -4,6 +4,7 @@ import { api, errorText, twitch, type AppInfo, type Metrics } from "../lib/api";
 import { describeEvent, describeStatus, duration, megabytes, percent, time } from "../lib/format";
 import { useLive } from "../lib/live";
 import { useNavigate } from "../lib/navigation";
+import { useSpeech } from "../lib/speech";
 
 const REFRESH_MS = 2000;
 
@@ -52,6 +53,7 @@ function TwitchCard() {
   const { view, feed, refresh, error } = useLive();
   const { busy, error: failed, run } = useAction();
   const navigate = useNavigate();
+  const { status: speech } = useSpeech();
   const status = view?.status;
   const account = status && "account" in status ? status.account : undefined;
   const last = feed.events.at(-1);
@@ -62,7 +64,7 @@ function TwitchCard() {
       <dl className="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-2 p-4 [&>dt]:text-muted">
         <dt>З'єднання</dt><dd><StatusText {...describeStatus(status)} /></dd>
         {account && <><dt>Канал</dt><dd>{account.name}</dd></>}
-        <dt>Озвучування</dt><dd>Ще не реалізовано</dd>
+        <dt>Озвучування</dt><dd>{!speech ? "…" : speech.paused ? "На паузі" : speech.enabled ? "Увімкнено" : "Вимкнено"}</dd>
         <dt>Остання подія</dt>
         <dd>{last && event ? `${time(last.receivedAt)} ${event.who} ${event.what}` : "Ще не було"}</dd>
       </dl>

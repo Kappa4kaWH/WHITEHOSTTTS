@@ -8,6 +8,7 @@
 
 ```
 npm install
+npm run assets   # голос і ONNX Runtime, один раз
 npm run dev      # запуск
 npm test         # тести інтерфейсу
 cargo test       # тести ядра
@@ -19,6 +20,7 @@ npm run build    # інсталятор: target/release/bundle/nsis
 - `backend` — ядро: шина подій, налаштування, SQLite, вимірювання ресурсів
 - `desktop` — Tauri: вікно, трей, автозапуск, команди
 - `platform-integrations/twitch` — вхід, чат, події та модерація Twitch
+- `tts` — локальне українське озвучування: правила, нормалізація, синтез, черга
 - `frontend` — інтерфейс на React
 - `database` — міграції
 

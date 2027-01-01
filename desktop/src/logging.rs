@@ -17,7 +17,9 @@ pub fn init(dir: &Path) -> Result<WorkerGuard, Box<dyn Error>> {
         .build(dir)?;
     let (writer, guard) = tracing_appender::non_blocking(file);
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::new("warn,sa_core=info,sa_twitch=info,whitehost_tts=info"))
+        .with_env_filter(EnvFilter::new(
+            "warn,sa_core=info,sa_twitch=info,sa_tts=info,whitehost_tts=info",
+        ))
         .with_writer(writer)
         .with_ansi(false)
         .init();

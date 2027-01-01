@@ -5,12 +5,13 @@ use std::{
 
 use sa_core::{
     bus::AppEvent,
-    model::{ChatMessage, Removed, StreamEvent},
+    model::{ChatMessage, HeldMessage, Removed, StreamEvent},
 };
 use serde::Serialize;
 
 const MAX_MESSAGES: usize = 1000;
 const MAX_EVENTS: usize = 500;
+const MAX_HELD: usize = 100;
 
 /// Обмежена історія в пам'яті. Живе довше за вікно.
 #[derive(Default)]
@@ -20,12 +21,14 @@ pub struct Feed(Mutex<Lists>);
 struct Lists {
     messages: VecDeque<Arc<ChatMessage>>,
     events: VecDeque<Arc<StreamEvent>>,
+    held: VecDeque<Arc<HeldMessage>>,
 }
 
 #[derive(Serialize)]
 pub struct Snapshot {
     messages: Vec<Arc<ChatMessage>>,
     events: Vec<Arc<StreamEvent>>,
+    held: Vec<Arc<HeldMessage>>,
 }
 
 impl Feed {
@@ -34,6 +37,8 @@ impl Feed {
         match event {
             AppEvent::Chat(message) => push(&mut lists.messages, message, MAX_MESSAGES),
             AppEvent::Stream(event) => push(&mut lists.events, event, MAX_EVENTS),
+            AppEvent::Held(held) => push(&mut lists.held, held, MAX_HELD),
+            AppEvent::HeldResolved(id) => lists.held.retain(|m| m.id != *id),
             AppEvent::Removal(removal) => lists.messages.retain(|m| {
                 m.platform != removal.platform
                     || match &removal.removed {
@@ -50,6 +55,7 @@ impl Feed {
         Snapshot {
             messages: lists.messages.iter().cloned().collect(),
             events: lists.events.iter().cloned().collect(),
+            held: lists.held.iter().cloned().collect(),
         }
     }
 }
@@ -79,6 +85,7 @@ mod tests {
                 is_subscriber: false,
             },
             text: String::new(),
+            speech: String::new(),
             reply_to: None,
             received_at: 0,
         }))

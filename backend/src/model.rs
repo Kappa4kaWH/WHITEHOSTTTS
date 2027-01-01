@@ -29,6 +29,9 @@ pub struct ChatMessage {
     pub id: String,
     pub author: Author,
     pub text: String,
+    /// Текст для озвучування: без емоцій і без звертання у відповіді.
+    #[serde(skip)]
+    pub speech: String,
     /// Кому відповідають, якщо це відповідь.
     pub reply_to: Option<String>,
     /// Мілісекунди Unix.
@@ -49,6 +52,19 @@ pub enum Removed {
 pub struct ChatRemoval {
     pub platform: Platform,
     pub removed: Removed,
+}
+
+/// Повідомлення, яке платформа затримала до рішення модератора.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldMessage {
+    pub platform: Platform,
+    pub id: String,
+    pub user_name: String,
+    pub text: String,
+    /// Код причини від платформи.
+    pub reason: String,
+    pub received_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

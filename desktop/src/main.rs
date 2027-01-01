@@ -6,6 +6,7 @@ mod feed;
 mod logging;
 mod state;
 mod tray;
+mod tts;
 mod twitch;
 mod window;
 
@@ -33,6 +34,13 @@ fn main() {
             commands::save_settings,
             commands::get_metrics,
             commands::get_feed,
+            tts::tts_view,
+            tts::tts_save,
+            tts::tts_devices,
+            tts::tts_test,
+            tts::tts_skip,
+            tts::tts_clear,
+            tts::tts_set_paused,
             twitch::twitch_view,
             twitch::twitch_set_client_id,
             twitch::twitch_set_enabled,
@@ -48,6 +56,21 @@ fn main() {
             twitch::twitch_user_info,
             twitch::twitch_chat_settings,
             twitch::twitch_set_chat_mode,
+            twitch::twitch_clear_chat,
+            twitch::twitch_warn,
+            twitch::twitch_set_suspicion,
+            twitch::twitch_set_vip,
+            twitch::twitch_pinned,
+            twitch::twitch_pin,
+            twitch::twitch_unpin,
+            twitch::twitch_announce,
+            twitch::twitch_shoutout,
+            twitch::twitch_resolve_held,
+            twitch::twitch_shield_mode,
+            twitch::twitch_set_shield_mode,
+            twitch::twitch_blocked_terms,
+            twitch::twitch_add_blocked_term,
+            twitch::twitch_remove_blocked_term,
         ])
         .setup(|app| {
             let handle = app.handle();
@@ -58,11 +81,12 @@ fn main() {
             let settings = Settings::load(&storage)?;
             let minimized =
                 settings.start_minimized || std::env::args().any(|arg| arg == MINIMIZED_FLAG);
-            app.manage(AppState::new(storage, settings)?);
+            app.manage(AppState::new(storage, settings, tts::assets(handle)?)?);
 
             tray::create(handle)?;
             window::forward_events(handle);
             twitch::forward_status(handle);
+            tts::forward(handle);
             app.state::<AppState>().start_twitch();
             if !minimized {
                 window::open(handle);

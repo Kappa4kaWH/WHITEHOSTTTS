@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode,
+} from "react";
 import { errorText } from "../lib/api";
 import type { Tone } from "../lib/format";
 
@@ -79,16 +81,29 @@ export interface Confirmation {
   run: () => Promise<void>;
 }
 
-export function ConfirmDialog({ request, onClose }: { request: Confirmation; onClose: () => void }) {
+export function Dialog({ title, onClose, wide, children }: {
+  title: string; onClose: () => void; wide?: boolean; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { busy, error, run } = useAction();
+  const id = useId();
   useEffect(() => ref.current?.showModal(), []);
   return (
     <dialog
-      ref={ref} onClose={onClose} aria-labelledby="confirm-title"
-      className="m-auto w-96 max-w-[90vw] rounded-lg border border-line bg-panel p-5 text-ink backdrop:bg-black/60"
+      ref={ref} aria-labelledby={id}
+      // Подія close вкладеного вікна не повинна закривати зовнішнє.
+      onClose={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className={`m-auto max-h-[90vh] max-w-[92vw] overflow-y-auto rounded-lg border border-line bg-panel p-5 text-ink backdrop:bg-black/60 ${wide ? "w-xl" : "w-96"}`}
     >
-      <h2 id="confirm-title" className="text-base font-semibold">{request.title}</h2>
+      <h2 id={id} className="text-base font-semibold">{title}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+export function ConfirmDialog({ request, onClose }: { request: Confirmation; onClose: () => void }) {
+  const { busy, error, run } = useAction();
+  return (
+    <Dialog title={request.title} onClose={onClose}>
       <p className="mt-2 mb-5 text-muted">{request.text}</p>
       {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
       <div className="flex justify-end gap-2">
@@ -100,7 +115,16 @@ export function ConfirmDialog({ request, onClose }: { request: Confirmation; onC
           {request.action}
         </Button>
       </div>
-    </dialog>
+    </Dialog>
+  );
+}
+
+export function Slider({ label, text, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string; text: string }) {
+  return (
+    <label className="grid gap-2 px-4 py-3">
+      <span className="flex justify-between"><span>{label}</span><span className="text-muted tabular-nums">{text}</span></span>
+      <input type="range" className="w-full accent-accent" {...rest} />
+    </label>
   );
 }
 
