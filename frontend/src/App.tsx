@@ -1,4 +1,5 @@
 import { useState, type ComponentType } from "react";
+import mark from "./assets/mark.svg";
 import { AccessGate } from "./components/AccessGate";
 import { LiveProvider } from "./lib/live";
 import { NavigationContext } from "./lib/navigation";
@@ -34,13 +35,9 @@ function Main() {
       <NavigationContext value={setCurrent}>
         <div className="flex h-full">
           <nav aria-label="Розділи" className="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-panel p-3 max-[900px]:w-16">
-            <p className="mb-4 flex items-center gap-2.5 px-2.5 py-2 font-semibold">
-              <span aria-hidden className="flex h-5 items-center gap-[3px]">
-                <i className="h-2 w-1 rounded-full bg-accent" />
-                <i className="h-5 w-1 rounded-full bg-accent" />
-                <i className="h-3 w-1 rounded-full bg-accent" />
-              </span>
-              <span className="max-[900px]:sr-only">WHITEHOST TTS</span>
+            <p className="mb-4 flex items-center gap-2.5 px-1 py-1 font-semibold max-[900px]:px-0">
+              <img src={mark} alt="" className="h-11 w-10 shrink-0" />
+              <span className="leading-tight max-[900px]:sr-only">WHITEHOST <span className="text-accent">TTS</span></span>
             </p>
             {pages.map(({ id, title, icon: Icon }) => (
               <button

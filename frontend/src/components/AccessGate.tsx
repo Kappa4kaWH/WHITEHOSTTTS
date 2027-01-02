@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import logo from "../assets/logo.svg";
 import { access, errorText, type AccessStatus } from "../lib/api";
 import { Button, ErrorNote, inputClass, useAction } from "./ui";
 
@@ -30,7 +31,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   return (
     <main className="grid h-full place-items-center overflow-y-auto p-6">
       <div className="grid w-full max-w-sm gap-4">
-        <h1 className="text-xl font-semibold">WHITEHOST TTS</h1>
+        <h1><img src={logo} alt="WHITEHOST TTS" className="mx-auto size-72" /></h1>
         {problem && <ErrorNote>{problem}</ErrorNote>}
         {(!status || status.state === "checking") && !problem && <p className="text-muted">Перевіряємо доступ…</p>}
         {status?.state === "locked" && (
